@@ -67,6 +67,10 @@ impl Importer {
                 }
             }
         }
+        if !self.busy && !self.dropped.is_empty() && self.retry_paths.is_empty() {
+            self.auto_start = true;
+            ctx.request_repaint();
+        }
         if !self.busy {
             self.receiver = None;
         }
@@ -214,8 +218,8 @@ impl Importer {
         self.open = true;
     }
     pub fn drop_paths(&mut self, paths: Vec<PathBuf>) {
-        if !self.busy {
-            self.dropped = paths;
+        self.dropped.extend(paths);
+        if !self.busy && self.retry_paths.is_empty() {
             self.retry_paths.clear();
             self.system.clear();
             self.auto_start = true;
@@ -230,7 +234,7 @@ impl Importer {
         self.message = "Choosing games…".into();
         self.progress = (0, 0);
         let folder = self.folder;
-        let dropped = if self.dropped.is_empty() {
+        let dropped = if !self.retry_paths.is_empty() {
             self.retry_paths.clone()
         } else {
             std::mem::take(&mut self.dropped)
@@ -587,6 +591,12 @@ fn filename(s: &str) -> Result<String, String> {
     }
 }
 fn detected_system(sample: &[u8]) -> Option<&'static str> {
+    if sample.get(0x1c..0x20) == Some(&[0xc2, 0x33, 0x9f, 0x3d]) {
+        return Some("gamecube");
+    }
+    if sample.get(0x18..0x1c) == Some(&[0x5d, 0x1c, 0x9e, 0xa3]) {
+        return Some("wii");
+    }
     for (signature, id) in [
         (b"SEGADISCSYSTEM".as_slice(), "segacd"),
         (b"SEGA SEGASATURN".as_slice(), "saturn"),
@@ -1146,6 +1156,17 @@ mod tests {
         assert!(import(root.path(), &source.path().join("Game.bin"), "segacd").is_err());
     }
     #[test]
+    fn recognizes_gamecube_and_wii_disc_headers_at_their_fixed_offsets() {
+        let mut header = [0; 32];
+        header[0x1c..].copy_from_slice(&[0xc2, 0x33, 0x9f, 0x3d]);
+        assert_eq!(detected_system(&header), Some("gamecube"));
+        header[0x1c..].fill(0);
+        header[0x18..0x1c].copy_from_slice(&[0x5d, 0x1c, 0x9e, 0xa3]);
+        assert_eq!(detected_system(&header), Some("wii"));
+        assert_eq!(detected_system(&header[1..]), None);
+    }
+
+    #[test]
     fn descriptor_traversal_is_rejected_and_ambiguous_images_require_console() {
         let root = library();
         let source = tempfile::tempdir().unwrap();
@@ -1229,22 +1250,23 @@ mod more_tests {
         let mut importer = Importer::default();
         let ctx = egui::Context::default();
         importer.drop_paths(vec![path]);
-        importer.start(&ctx, root.path().to_owned());
+        let run_frame = |importer: &mut Importer| {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                importer.show(ctx, Some(root.path()));
+            });
+        };
+        run_frame(&mut importer);
+        let second = roms.path().join("Second.nes");
+        fs::write(&second, b"second drop fixture").unwrap();
+        importer.drop_paths(vec![second]);
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let mut result = None;
-        while std::time::Instant::now() < until {
-            if let Ok(Event::Done(done)) = importer
-                .receiver
-                .as_ref()
-                .unwrap()
-                .recv_timeout(std::time::Duration::from_millis(20))
-            {
-                result = Some(done);
-                break;
-            }
+        while std::time::Instant::now() < until && (importer.busy || importer.auto_start) {
+            run_frame(&mut importer);
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        assert_eq!(result, Some(Ok(1)));
+        assert_eq!(game_count(root.path()).unwrap(), 2);
         assert!(root.path().join("consoles/nes/roms/Dropped.nes").is_file());
+        assert!(root.path().join("consoles/nes/roms/Second.nes").is_file());
     }
 }
 #[cfg(test)]

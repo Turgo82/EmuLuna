@@ -108,12 +108,25 @@ pub fn effective_theme<'a>(ctx: &egui::Context, id: &'a str) -> &'a str {
         if ctx.system_theme() == Some(egui::Theme::Light) {
             "daylight"
         } else {
-            "classic"
+            "luna"
         }
     } else {
         id
     }
 }
+pub(crate) fn load_theme(
+    ctx: &egui::Context,
+    data: &Path,
+    preferences: &Path,
+    id: &str,
+) -> Result<Theme, String> {
+    if id == "system" {
+        Theme::system(effective_theme(ctx, id))
+    } else {
+        Theme::load(&theme_root(data, preferences, id), id)
+    }
+}
+
 pub fn theme_root(data: &Path, preferences: &Path, id: &str) -> PathBuf {
     let user = crate::storage::themes(preferences);
     if user.join(id).join("theme.json").is_file() {
@@ -183,10 +196,6 @@ impl Settings {
     }
     pub fn update_notification(&self) -> String {
         self.updates.notification()
-    }
-
-    pub fn update_release_page(&self) -> Option<&str> {
-        self.updates.links().map(|(page, _)| page)
     }
 
     pub fn poll_updates(&mut self, ctx: &egui::Context, prefs: &Preferences, library: &Library) {
@@ -1040,6 +1049,27 @@ fn paint_navigation_icon(ui: &egui::Ui, rect: egui::Rect, env: &mut Environment<
 
 #[cfg(test)]
 mod layout_tests {
+    #[test]
+    fn system_appearance_follows_light_and_dark_with_matching_palettes() {
+        let ctx = egui::Context::default();
+        for (system_theme, expected) in [
+            (Some(egui::Theme::Light), "daylight"),
+            (Some(egui::Theme::Dark), "luna"),
+            (None, "luna"),
+        ] {
+            let _ = ctx.run(
+                egui::RawInput {
+                    system_theme,
+                    ..Default::default()
+                },
+                |ctx| {
+                    assert_eq!(super::effective_theme(ctx, "system"), expected);
+                    assert_eq!(super::effective_theme(ctx, "classic"), "classic");
+                },
+            );
+        }
+    }
+
     use super::*;
 
     #[test]

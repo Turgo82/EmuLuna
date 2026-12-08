@@ -386,43 +386,60 @@ impl Grid {
         }
     }
 }
-/// Same console-normalized cover sizing as the existing grid. Geometry is
-/// independent of window width; only row wrapping and gaps change on resize.
+/// Normalize near-matching covers against the console's usual box shape.
 pub fn fit_covers(games: &[(&str, [u32; 2], [u32; 2])]) -> Vec<Cover> {
-    let mut ratios: HashMap<&str, Vec<f32>> = HashMap::new();
-    for &(system, size, _) in games {
-        ratios
-            .entry(system)
-            .or_default()
-            .push(size[0] as f32 / size[1].max(1) as f32);
-    }
-    let mut heights = HashMap::new();
-    for (&system, ratios) in &mut ratios {
-        ratios.sort_by(f32::total_cmp);
-        let mid = ratios.len() / 2;
-        let median = if ratios.len() % 2 == 0 {
-            (ratios[mid - 1] + ratios[mid]) * 0.5
-        } else {
-            ratios[mid]
-        };
-        let normal = ratios
-            .iter()
-            .copied()
-            .filter(|r| *r <= median * 1.2)
-            .fold(1f32, f32::max);
-        heights.insert(system, (256. / normal).floor());
-    }
-    games
-        .iter()
-        .map(|&(system, size, canonical)| {
-            let max_height = (canonical[1] as f32).min(heights[system]);
-            let scale = (256. / size[0].max(1) as f32).min(max_height / size[1].max(1) as f32);
+    const STANDARD_TOLERANCE: f32 = 0.12;
+    const ALTERNATE_TOLERANCE: f32 = 0.06;
+
+    let ratio = |size: [u32; 2]| size[0].max(1) as f32 / size[1].max(1) as f32;
+    let fit = |aspect: f32, canonical: [u32; 2]| {
+        let height_limit = (canonical[1].max(1) as f32)
+            .min(256. / ratio(canonical))
+            .round()
+            .max(1.);
+        if aspect * height_limit <= 256. {
             Cover {
-                width: (size[0] as f32 * scale).floor().max(1.),
-                height: (size[1] as f32 * scale).floor().max(1.),
+                width: (aspect * height_limit).round().max(1.),
+                height: height_limit,
             }
-        })
-        .collect()
+        } else {
+            Cover {
+                width: 256.,
+                height: (256. / aspect).round().max(1.),
+            }
+        }
+    };
+
+    let mut covers = Vec::with_capacity(games.len());
+    let mut alternates: HashMap<&str, Vec<(usize, f32)>> = HashMap::new();
+    for (index, &(system, size, canonical)) in games.iter().enumerate() {
+        let standard = ratio(canonical);
+        let aspect = ratio(size);
+        covers.push(fit(standard, canonical));
+        if (aspect / standard - 1.).abs() > STANDARD_TOLERANCE {
+            alternates.entry(system).or_default().push((index, aspect));
+        }
+    }
+
+    for formats in alternates.values_mut() {
+        formats.sort_unstable_by(|a, b| a.1.total_cmp(&b.1));
+        let mut remaining = formats.as_slice();
+        while let Some(&(_, first)) = remaining.first() {
+            // Compare against the narrowest cover in the group so a chain
+            // of small differences cannot merge two distinct box shapes.
+            let count = remaining.partition_point(|&(_, aspect)| {
+                aspect <= first * (1. + ALTERNATE_TOLERANCE)
+            });
+            let group = &remaining[..count];
+            let typical = group[group.len() / 2].1;
+            for &(index, _) in group {
+                covers[index] = fit(typical, games[index].2);
+            }
+            remaining = &remaining[count..];
+        }
+    }
+
+    covers
 }
 #[cfg(test)]
 mod tests {
@@ -478,6 +495,30 @@ mod tests {
         assert!(covers.iter().all(|c| c.width <= 256.));
         assert!(covers[1].width < covers[0].width);
     }
+    #[test]
+    fn common_boxes_snap_to_one_size_and_distinct_formats_stay_separate() {
+        let snes = [256, 180];
+        let psx = [256, 256];
+        let covers = fit_covers(&[
+            ("snes", [512, 364], snes),
+            ("snes", [144, 91], snes),
+            ("snes", [190, 300], snes),
+            ("snes", [195, 300], snes),
+            ("snes", [370, 200], snes),
+            ("psx", [510, 490], psx),
+            ("psx", [400, 400], psx),
+            ("psx", [400, 510], psx),
+        ]);
+        let size = |i: usize| (covers[i].width, covers[i].height);
+        assert_eq!(size(0), (256., 180.));
+        assert_eq!(size(0), size(1));
+        assert_eq!(size(2), size(3));
+        assert!(covers[2].width < covers[0].width);
+        assert!(covers[4].height < covers[0].height);
+        assert_eq!(size(5), size(6));
+        assert!(covers[7].width < covers[6].width);
+    }
+
     #[test]
     fn library_snapshot_never_writes_or_creates_sidecars() {
         let unique = std::time::SystemTime::now()

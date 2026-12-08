@@ -347,7 +347,10 @@ static void video(const void *data, unsigned width, unsigned height, size_t pitc
     if (data == RETRO_HW_FRAME_BUFFER_VALID) {
         if (!active->hardware_active || !active->hardware_reset || !width || !height ||
                 width > active->max_width || height > active->max_height) {
-            active->error = "The core returned an invalid hardware-rendered frame.";
+            active->error = "The core returned an invalid hardware-rendered frame (" +
+                std::to_string(width) + "x" + std::to_string(height) + ", limit " +
+                std::to_string(active->max_width) + "x" + std::to_string(active->max_height) +
+                ", context " + (active->hardware_reset ? "ready" : "initializing") + ").";
             return;
         }
         active->width = width;
@@ -502,7 +505,10 @@ int el_hardware_context_reset(void *instance) {
     auto h = static_cast<Host*>(instance);
     if (!h || !h->hardware_active || !h->hardware.context_reset ||
         (h->hardware.context_type != RETRO_HW_CONTEXT_VULKAN && !h->hardware_framebuffer)) return 0;
-    h->hardware.context_reset(); h->hardware_reset = true; return 1;
+    // Some cores present their first frame inside context_reset.
+    h->hardware_reset = true;
+    h->hardware.context_reset();
+    return 1;
 }
 void el_hardware_context_destroy(void *instance) {
     auto h = static_cast<Host*>(instance);

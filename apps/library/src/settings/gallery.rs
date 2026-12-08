@@ -71,15 +71,13 @@ impl Gallery {
             });
         });
         ui.weak("Try the controls here. Theme choices and sample values stay in the gallery.");
-        let id = effective_theme(ui.ctx(), &self.theme_id);
-        if self.theme_id != previous
-            || (self.theme_id == "system"
-                && self.preview.as_ref().is_some_and(|theme| theme.id != id))
+        let id = &self.theme_id;
+        if self.theme_id != previous || id == "system"
         {
             self.preview = None;
             self.error.clear();
             if !id.is_empty() {
-                match Theme::load(&theme_root(env.data, env.preferences_path, id), id) {
+                match load_theme(ui.ctx(), env.data, env.preferences_path, id) {
                     Ok(theme) => self.preview = Some(theme),
                     Err(error) => self.error = format!("Could not preview the theme: {error}"),
                 }
@@ -237,53 +235,17 @@ fn sample_popup(
 }
 impl Samples {
     fn library(&mut self, ui: &mut egui::Ui, theme: &Theme) {
-        use actions::{CollectionIcon, ToolbarIcon};
+        use actions::CollectionIcon;
         label(ui, "Library toolbar");
         surface(ui)
             .fill(theme.color("navigation-background", ui.visuals().panel_fill))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    let accent = ui.visuals().selection;
-                    ui.visuals_mut().selection.bg_fill =
-                        theme.color("navigation-selected-background", accent.bg_fill);
-                    ui.visuals_mut().selection.stroke.color =
-                        theme.color("sidebar-selected-text", ui.visuals().text_color());
-                    if actions::toolbar_button(ui, ToolbarIcon::Grid, "Grid view", !self.list)
-                        .clicked()
-                    {
-                        self.list = false;
-                    }
-                    if actions::toolbar_button(ui, ToolbarIcon::List, "List view", self.list)
-                        .clicked()
-                    {
-                        self.list = true;
-                    }
-                    ui.visuals_mut().selection = accent;
+                    actions::library_view_switch(ui, theme, &mut self.list);
                     library_tabs(ui, theme, &mut self.library_page);
-                    actions::search_frame(ui, theme).show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 4.;
-                        ui.add_sized([132., 30.], actions::search_input(&mut self.query));
-                        if actions::toolbar_button(ui, ToolbarIcon::Clear, "Clear search", false)
-                            .clicked()
-                        {
-                            self.query.clear();
-                        }
-                    });
-                    if actions::toolbar_button(
-                        ui,
-                        ToolbarIcon::Search,
-                        "Search games",
-                        !self.query.is_empty(),
-                    )
-                    .clicked()
-                    {
-                        self.info = "Search is active in the gallery.".into();
-                    }
-                    if actions::toolbar_button(ui, ToolbarIcon::Bell, "Notifications", false)
-                        .clicked()
-                    {
-                        self.info = "No new notifications.".into();
-                    }
+                    let search_id = ui.id().with("gallery-search");
+                    actions::toolbar_search(ui, theme, &mut self.query, search_id, 180.);
+
                 });
             });
         if !self.info.is_empty() {
@@ -302,6 +264,7 @@ impl Samples {
                             ("Favorites", 8, CollectionIcon::Favorite),
                             ("Recently Added", 4, CollectionIcon::Added),
                             ("My Collection", 16, CollectionIcon::Folder),
+                            ("Four stars and above", 8, CollectionIcon::SmartFolder),
                         ]
                         .into_iter()
                         .enumerate()
@@ -352,7 +315,7 @@ impl Samples {
                 });
                 ui.weak("Cover actions");
                 let space = ui.allocate_space(egui::vec2(112., 36.)).1;
-                let _ = actions::hover_controls(ui, "gallery-cover", space, true, false, true);
+                let _ = actions::hover_controls(ui, "gallery-cover", space, true, false, "▶ Resume");
             });
         });
     }
@@ -749,6 +712,11 @@ impl Samples {
                 {
                     image_sample(ui, env.artwork, "Library box art", path, [166., 185.], true);
                 }
+                ui.vertical(|ui| {
+                    label(ui, "Missing box art");
+                    let bounds = ui.allocate_space(egui::vec2(166., 150.)).1;
+                    env.artwork.paint_missing_cover(ui, bounds, 8);
+                });
             },
         );
         label(ui, "Alphabet index and surfaces");

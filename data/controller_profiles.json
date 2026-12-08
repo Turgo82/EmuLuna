@@ -554,6 +554,39 @@
       "C buttons"
     ]
   },
+  "gamecube": {
+    "players": 4,
+    "shape": "gamepad",
+    "primary": [
+      64,
+      128,
+      32,
+      16,
+      8,
+      1,
+      2,
+      1024,
+      2048,
+      4096,
+      8192,
+      256
+    ],
+    "labels": {
+      "1": "A",
+      "2": "B",
+      "1024": "X",
+      "2048": "Y",
+      "4096": "L",
+      "8192": "R",
+      "256": "Z"
+    },
+    "analog": true,
+    "diagram": "gamecube",
+    "sticks": [
+      "Control stick",
+      "C-stick"
+    ]
+  },
   "nds": {
     "players": 1,
     "shape": "handheld",

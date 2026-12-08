@@ -379,6 +379,32 @@
       180
     ]
   },
+  "gamecube": {
+    "name": "Nintendo GameCube",
+    "extensions": [
+      "gcm",
+      "iso",
+      "gcz",
+      "ciso",
+      "rvz",
+      "wia",
+      "dol",
+      "elf",
+      "tgc"
+    ],
+    "default_core": "dolphin",
+    "color": "#9185d0",
+    "icon": "gamecube.png",
+    "thumbnail": "Nintendo_-_GameCube",
+    "media": "disc",
+    "openvgdb_systems": [
+      "GC"
+    ],
+    "cover_size": [
+      184,
+      256
+    ]
+  },
   "nds": {
     "name": "Nintendo DS",
     "extensions": [

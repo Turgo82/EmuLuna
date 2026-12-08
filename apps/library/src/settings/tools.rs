@@ -84,7 +84,7 @@ pub fn copy_theme(env: &Environment<'_>, name: &str) -> Result<String, String> {
         || !id
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        || ["classic", "luna", "daylight", "system"].contains(&id.as_str())
+        || ["classic", "luna", "daylight", "liquid-glass", "system"].contains(&id.as_str())
     {
         return Err("Choose a unique theme name using letters, numbers and spaces.".into());
     }
@@ -98,10 +98,18 @@ pub fn copy_theme(env: &Environment<'_>, name: &str) -> Result<String, String> {
     if destination.exists() {
         return Err("A theme already uses this name.".into());
     }
-    let source = theme_root(env.data, env.preferences_path, &env.theme.id).join(&env.theme.id);
     let work = tempfile::tempdir_in(&root).map_err(|e| e.to_string())?;
-    copy_theme_files(&source, work.path(), 0)?;
-    let mut theme = read_json(&work.path().join("theme.json"))?;
+    let mut theme = if env.theme.id == "system" {
+        let mut theme = env.theme.definition().clone();
+        if let Some(definition) = theme.as_object_mut() {
+            definition.remove("styles");
+        }
+        theme
+    } else {
+        let source = theme_root(env.data, env.preferences_path, &env.theme.id).join(&env.theme.id);
+        copy_theme_files(&source, work.path(), 0)?;
+        read_json(&work.path().join("theme.json"))?
+    };
     theme["id"] = json!(id);
     theme["name"] = json!(name.trim());
     atomic_json(&work.path().join("theme.json"), &theme)?;

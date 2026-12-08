@@ -1054,6 +1054,34 @@
     "software_options": {"beetle_psx_hw_renderer": "software"},
     "notice": "Vulkan and OpenGL rendering require compatible graphics drivers. Existing save states resume with the renderer that created them."
   },
+  "dolphin": {
+    "name": "Dolphin",
+    "systems": [
+      "gamecube"
+    ],
+    "extensions": [
+      "gcm",
+      "iso",
+      "gcz",
+      "ciso",
+      "rvz",
+      "wia",
+      "dol",
+      "elf",
+      "tgc"
+    ],
+    "firmware": [
+      {
+        "path": "dolphin-emu/Sys/GC/font_western.bin",
+        "description": "Dolphin Sys support files",
+        "requirement": "Required"
+      }
+    ],
+    "notes": "GameCube uses the Dolphin libretro core and OpenGL. Install the official Dolphin Sys folder in system/dolphin-emu/Sys. No GameCube BIOS is needed for normal boot.",
+    "source": "https://raw.githubusercontent.com/libretro/libretro-core-info/master/dolphin_libretro.info",
+    "hardware_required": true,
+    "hardware_profile": "core"
+  },
   "ppsspp": {
     "name": "PPSSPP",
     "systems": [

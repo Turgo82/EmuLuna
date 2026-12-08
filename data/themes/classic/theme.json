@@ -39,6 +39,7 @@
     "sidebar-selected-text": "#ef3340",
     "navigation-background": "#272727",
     "navigation-selected-background": "#4a4a4a",
+    "toolbar-tab-selected-text": "#ffffff",
     "settings-tab-selected-text": "#0a84ff"
   },
   "fonts": {

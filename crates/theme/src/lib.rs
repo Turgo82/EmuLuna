@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
+mod desktop;
 pub mod fonts;
 pub mod gameplay;
 use egui::{self, Color32, Stroke};
 use serde_json::Value;
 use std::path::Path;
+#[derive(PartialEq)]
 pub struct Theme {
     pub id: String,
     pub name: String,
@@ -14,6 +16,7 @@ impl Theme {
         let text = match id {
             "classic" => include_str!("../../../data/themes/classic/theme.json"),
             "daylight" => include_str!("../../../data/themes/daylight/theme.json"),
+            "liquid-glass" => include_str!("../../../data/themes/liquid-glass/theme.json"),
             "luna" => include_str!("../../../data/themes/luna/theme.json"),
             _ => return Err("Unknown built-in theme".into()),
         };
@@ -25,7 +28,22 @@ impl Theme {
         })
     }
 
+    pub fn system(fallback: &str) -> Result<Self, String> {
+        let mut theme = Self::builtin(fallback)?;
+        theme.id = "system".into();
+        theme.name = "System theme".into();
+        desktop::apply(&mut theme);
+        Ok(theme)
+    }
+
+    pub fn definition(&self) -> &Value {
+        &self.value
+    }
+
     pub fn load(root: &Path, id: &str) -> Result<Self, String> {
+        if id == "system" {
+            return Self::system("luna");
+        }
         if id.is_empty()
             || !id
                 .bytes()
@@ -41,9 +59,14 @@ impl Theme {
         if value["format"].as_u64() != Some(1) {
             return Err("Unsupported theme format".into());
         }
+        let name = match value["name"].as_str() {
+            Some("EmuLuna Moonlit") if value["id"] == "emuluna-moonlit" => "Moonlit",
+            Some(name) => name,
+            None => id,
+        };
         Ok(Self {
             id: id.into(),
-            name: value["name"].as_str().unwrap_or(id).into(),
+            name: name.into(),
             value,
         })
     }
@@ -61,6 +84,12 @@ impl Theme {
             .map(|v| Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
             .unwrap_or(fallback)
     }
+    pub fn toolbar_radius(&self, key: &str, default: f32) -> f32 {
+        self.value["toolbar"][key]
+            .as_f64()
+            .map_or(default, |radius| radius.clamp(0., 32.) as f32)
+    }
+
     pub fn strong_titles(&self) -> bool {
         self.value["fonts"]["game-title-weight"]
             .as_u64()
@@ -138,6 +167,9 @@ pub fn discover(root: &Path) -> Vec<(String, String)> {
             if entry.path().is_dir() {
                 if let Some(id) = entry.file_name().to_str() {
                     if let Ok(theme) = Theme::load(root, id) {
+                        if id == "system" {
+                            continue;
+                        }
                         themes.push((theme.id, theme.name));
                     }
                 }
@@ -153,7 +185,7 @@ mod tests {
     use super::*;
     #[test]
     fn builtin_themes_are_independent_and_keep_palette_colors() {
-        for id in ["classic", "daylight", "luna"] {
+        for id in ["classic", "daylight", "liquid-glass", "luna"] {
             let theme = Theme::builtin(id).unwrap();
             assert_eq!(theme.value["id"].as_str(), Some(id));
             assert!(theme.value.get("extends").is_none());

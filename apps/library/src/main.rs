@@ -14,7 +14,7 @@ mod importing;
 mod kwin_restore;
 mod launcher;
 mod media;
-mod notifications;
+mod session_log;
 mod openvgdb;
 mod preferences;
 mod region;
@@ -27,7 +27,7 @@ mod startup;
 mod storage;
 mod versions;
 mod window_state;
-use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke};
 use emuluna_library_model::{fit_covers, Cover, Grid, Library, View};
 use emuluna_theme::{self as theme, fonts};
 use std::{
@@ -55,54 +55,56 @@ impl Page {
 }
 fn library_tabs(ui: &mut egui::Ui, theme: &theme::Theme, selected: &mut Page) {
     const TAB_HEIGHT: f32 = 32.;
-    const TAB_RADIUS: f32 = TAB_HEIGHT / 2.;
-    const BORDER_WIDTH: f32 = 1.;
-    egui::Frame::new()
-        .fill(theme.color("navigation-background", ui.visuals().panel_fill))
-        .stroke(Stroke::new(BORDER_WIDTH, theme.color("mid", Color32::GRAY)))
-        .corner_radius(TAB_RADIUS + BORDER_WIDTH)
+    let tab_radius = theme.toolbar_radius("button-radius", 7.);
+    const INSET: i8 = 2;
+    actions::toolbar_group_frame(
+        ui,
+        theme,
+        theme.toolbar_radius("group-radius", 10.),
+        egui::Margin::same(INSET),
+    )
         .show(ui, |ui| {
-            ui.visuals_mut().selection.bg_fill =
-                theme.color("sidebar-selected-background", Color32::from_gray(70));
-            ui.visuals_mut().selection.stroke.color =
-                theme.color("sidebar-selected-text", ui.visuals().text_color());
-            // Keep the selected pill at the same size as its hovered button.
+            // Keep selected and hovered tabs the same size.
             let widgets = &mut ui.visuals_mut().widgets;
-            widgets.inactive.expansion = widgets.hovered.expansion;
-            widgets.active.expansion = widgets.hovered.expansion;
+            widgets.inactive.expansion = 0.;
+            widgets.hovered.expansion = 0.;
+            widgets.active.expansion = 0.;
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.;
+                ui.spacing_mut().item_spacing.x = 2.;
                 for (page, label) in [
                     (Page::Library, "Library"),
                     (Page::States, "Save States"),
                     (Page::Screenshots, "Screenshots"),
                 ] {
+                    let (fill, color) = if *selected == page {
+                        (
+                            theme.color("sidebar-selected-background", ui.visuals().selection.bg_fill),
+                            theme.color(
+                                "toolbar-tab-selected-text",
+                                theme.color("sidebar-selected-text", ui.visuals().text_color()),
+                            ),
+                        )
+                    } else {
+                        (Color32::TRANSPARENT, ui.visuals().text_color())
+                    };
                     let response = ui
                         .add(
                             egui::Button::new(RichText::new(label).font(fonts::bold(14.)).color(
-                                if *selected == page {
-                                    ui.visuals().selection.stroke.color
-                                } else {
-                                    ui.visuals().text_color()
-                                },
+                                color,
                             ))
-                            .fill(if *selected == page {
-                                ui.visuals().selection.bg_fill
-                            } else {
-                                Color32::TRANSPARENT
-                            })
-                            .stroke(Stroke::NONE)
+                            .fill(fill)
+                            .stroke(if *selected == page { actions::toolbar_selection_stroke(theme) } else { Stroke::NONE })
                             .min_size(egui::vec2(
                                 if page == Page::Library { 86. } else { 112. },
                                 TAB_HEIGHT,
                             ))
-                            .corner_radius(TAB_RADIUS),
+                            .corner_radius(tab_radius),
                         )
                         .on_hover_text(label);
                     if response.hovered() && *selected != page {
                         ui.painter().rect_filled(
                             response.rect,
-                            TAB_RADIUS,
+                            tab_radius,
                             ui.visuals().widgets.hovered.weak_bg_fill,
                         );
                         ui.painter().text(
@@ -214,7 +216,7 @@ fn arguments() -> Result<Arguments, String> {
 }
 struct Loaded {
     library: Library,
-    sizes: Vec<[u32; 2]>,
+    covers: Vec<Cover>,
     rom_available: Vec<bool>,
     counts: HashMap<String, usize>,
     versions: versions::Index,
@@ -252,7 +254,7 @@ impl Loaded {
                     *counts.entry(game.system.clone()).or_insert(0) += 1;
                 }
             }
-            let sizes = library
+            let cover_inputs: Vec<_> = library
                 .games
                 .iter()
                 .map(|game| {
@@ -261,12 +263,15 @@ impl Loaded {
                         .iter()
                         .find(|c| c.id == game.system)
                         .map_or([256, 256], |c| c.cover_size);
-                    game.cover
+                    let size = game
+                        .cover
                         .as_deref()
                         .and_then(artwork::dimensions)
-                        .unwrap_or(fallback)
+                        .unwrap_or(fallback);
+                    (game.system.as_str(), size, fallback)
                 })
                 .collect();
+            let covers = fit_covers(&cover_inputs);
             let rom_available = library
                 .games
                 .iter()
@@ -274,7 +279,7 @@ impl Loaded {
                 .collect();
             Loaded {
                 library,
-                sizes,
+                covers,
                 rom_available,
                 counts,
                 versions,
@@ -308,11 +313,12 @@ struct App {
     theme: theme::Theme,
     themes: Vec<(String, String)>,
     explicit_theme: bool,
+    follows_system_theme: bool,
+    next_system_theme_check: Instant,
     art: artwork::Artwork,
     view: View,
     search: String,
-    search_open: bool,
-    notifications: notifications::Notifications,
+    session_log: session_log::SessionLog,
     visible: Vec<usize>,
     alphabet_targets: std::collections::BTreeMap<char, usize>,
     fitted_covers: Vec<Cover>,
@@ -354,9 +360,8 @@ impl App {
             .as_deref()
             .or_else(|| preferences.get("theme"))
             .unwrap_or("luna");
-        let id = settings::effective_theme(&ctx, selection);
-        let theme =
-            theme::Theme::load(&settings::theme_root(&args.data, &args.preferences, id), id)?;
+        let follows_system_theme = selection == "system";
+        let theme = settings::load_theme(ctx, &args.data, &args.preferences, selection)?;
         theme.apply(&ctx);
         let (sender, loading) = mpsc::channel();
         let load_ctx = ctx.clone();
@@ -434,11 +439,12 @@ impl App {
             theme,
             themes,
             explicit_theme,
+            follows_system_theme,
+            next_system_theme_check: Instant::now(),
             art: artwork::Artwork::with_cache(ctx.clone(), Some(artwork_cache)),
             view,
             search: String::new(),
-            search_open: false,
-            notifications: Default::default(),
+            session_log: Default::default(),
             visible: Vec::new(),
             alphabet_targets: Default::default(),
             fitted_covers: Vec::new(),
@@ -742,23 +748,7 @@ impl App {
                     .filter_map(|&index| data.library.games[index].cover.clone())
                     .collect(),
             );
-            // Median aspect normalization depends on the selected games, not
-            // window width. Resizing only reflows these fixed cover dimensions.
-            let inputs: Vec<_> = self
-                .visible
-                .iter()
-                .map(|&i| {
-                    let game = &data.library.games[i];
-                    let canonical = data
-                        .library
-                        .consoles
-                        .iter()
-                        .find(|c| c.id == game.system)
-                        .map_or([256, 256], |c| c.cover_size);
-                    (game.system.as_str(), data.sizes[i], canonical)
-                })
-                .collect();
-            self.fitted_covers = fit_covers(&inputs);
+            self.fitted_covers = self.visible.iter().map(|&i| data.covers[i]).collect();
             self.grid_width = 0.;
         }
     }
@@ -1224,10 +1214,9 @@ impl eframe::App for App {
                         } else {
                             &data.library.theme
                         };
-                        let id = settings::effective_theme(ctx, selection);
-                        if let Ok(theme) = theme::Theme::load(
-                            &settings::theme_root(&self.data, &self.preferences_path, id),
-                            id,
+                        self.follows_system_theme = selection == "system";
+                        if let Ok(theme) = settings::load_theme(
+                            ctx, &self.data, &self.preferences_path, selection,
                         ) {
                             theme.apply(ctx);
                             self.theme = theme;
@@ -1291,34 +1280,26 @@ impl eframe::App for App {
             self.settings.refresh_audio();
         }
         let mut changed_search = false;
-        let session_message = self.launcher.message.as_str();
-        let session_notice = if matches!(session_message, "Game running" | "Game closed")
-            || session_message.starts_with("Opening ") && session_message.ends_with('…')
-        {
-            ""
-        } else {
-            session_message
-        };
-        self.notifications.update("session", session_notice, false);
-        self.notifications.update(
+        self.session_log.update("session", &self.launcher.message, false);
+        self.session_log.update(
             "settings",
             &self.settings.message,
             self.settings.sidebar_busy(),
         );
-        self.notifications
+        self.session_log
             .update("import", &self.importer.message, self.importer.busy);
-        self.notifications.update(
+        self.session_log.update(
             "artwork",
             &self.import_services.message,
             self.import_services.busy,
         );
-        self.notifications
+        self.session_log
             .update("media", &self.media.message, false);
 
         if let Some(data) = &self.loaded {
             self.settings.poll_updates(ctx, &self.preferences, &data.library);
         }
-        self.notifications
+        self.session_log
             .update("updates", &self.settings.update_notification(), false);
 
         egui::TopBottomPanel::top("toolbar")
@@ -1421,6 +1402,7 @@ impl eframe::App for App {
                             }
                         },
                     );
+                    actions::paint_toolbar_hover(ui, &self.theme, &menu.response, menu.inner.is_some());
                     let center = menu.response.rect.center();
                     for y in [-6., 0., 6.] {
                         ui.painter().line_segment(
@@ -1430,201 +1412,20 @@ impl eframe::App for App {
                     }
                     menu.response.on_hover_text("Application menu");
                     ui.add_space(216.);
-                    let accent = ui.visuals().selection;
-                    ui.visuals_mut().selection.bg_fill = self
-                        .theme
-                        .color("navigation-selected-background", accent.bg_fill);
-                    ui.visuals_mut().selection.stroke.color = self
-                        .theme
-                        .color("navigation-selected-text", ui.visuals().text_color());
-                    if actions::toolbar_button(
-                        ui,
-                        actions::ToolbarIcon::Grid,
-                        "Grid view",
-                        !self.list_view,
-                    )
-                    .clicked()
-                    {
-                        self.list_view = false;
-                    }
-                    if actions::toolbar_button(
-                        ui,
-                        actions::ToolbarIcon::List,
-                        "List view",
-                        self.list_view,
-                    )
-                    .clicked()
-                    {
-                        self.list_view = true;
-                    }
-                    ui.visuals_mut().selection = accent;
-                    let tab_left = (260. + ctx.screen_rect().width()) * 0.5 - 155.;
+                    actions::library_view_switch(ui, &self.theme, &mut self.list_view);
+                    let width = ctx.screen_rect().width();
+                    let tab_left = ((260. + width) * 0.5 - 159.).min(width - 510.);
                     ui.add_space((tab_left - ui.next_widget_position().x).max(12.));
                     library_tabs(ui, &self.theme, &mut self.page);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.notifications.show(ui, |ui| {
-                            if let Some(page) = self.settings.update_release_page() {
-                                if ui.link("View EmuLuna release notes").clicked() {
-                                    if let Err(error) = actions::open_url(page) {
-                                        self.launcher.message = error;
-                                    }
-                                }
-                            }
-
-                            if self.backup.busy {
-                                self.backup.sidebar(ui);
-                            }
-                            if self.importer.busy {
-                                self.importer.sidebar(ui);
-                            }
-                            if self.import_services.busy {
-                                activity::sidebar(
-                                    ui,
-                                    "Updating library",
-                                    &self.import_services.message,
-                                    (0, 0),
-                                    None,
-                                );
-                            }
-                            if self.settings.sidebar_busy() {
-                                self.settings.sidebar_activity(ui);
-                            }
-                            let mut close = false;
-                            ui.horizontal_wrapped(|ui| {
-                                if let Some(data) = &self.loaded {
-                                    if !self.importer.busy && ui.button("Import issues…").clicked()
-                                    {
-                                        self.importer.show_issues(&data.library.root);
-                                        close = true;
-                                    }
-                                }
-                                if self.launcher.log.is_some() && ui.button("Session log").clicked()
-                                {
-                                    self.show_log = true;
-                                    close = true;
-                                }
-                            });
-                            close
-                        });
-                        let search_id = egui::Id::new("library-search-field");
-                        let mut focus_search = ctx.input_mut(|input| {
-                            input.consume_key(egui::Modifiers::CTRL, egui::Key::F)
-                        });
-                        let search_button = actions::toolbar_button(
+                        let search_width = ui.available_width().clamp(90., 180.);
+                        changed_search |= actions::toolbar_search(
                             ui,
-                            actions::ToolbarIcon::Search,
-                            "Search (Ctrl+F)",
-                            self.search_open,
+                            &self.theme,
+                            &mut self.search,
+                            egui::Id::new("library-search-field"),
+                            search_width,
                         );
-                        if search_button.clicked() {
-                            if self.search_open && self.search.is_empty() {
-                                self.search_open = false;
-                                search_button.request_focus();
-                            } else {
-                                focus_search = true;
-                            }
-                        }
-                        if focus_search {
-                            self.search_open = true;
-                        }
-                        if self.search_open
-                            && ctx.memory(|memory| {
-                                memory.has_focus(search_id)
-                                    || memory.had_focus_last_frame(search_id)
-                            })
-                            && ctx.input_mut(|input| {
-                                input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-                            })
-                        {
-                            changed_search |= !self.search.is_empty();
-                            self.search.clear();
-                            self.search_open = false;
-                            search_button.request_focus();
-                        }
-                        let search_slide = ctx.animate_bool_with_time_and_easing(
-                            search_id.with("slide"),
-                            self.search_open,
-                            0.18,
-                            egui::emath::easing::quadratic_out,
-                        );
-                        if self.search_open || search_slide > 0. {
-                            let frame = actions::search_frame(ui, &self.theme);
-                            let size = egui::vec2(166., 30.) + frame.total_margin().sum();
-                            let (field_rect, _) =
-                                ui.allocate_exact_size(size, egui::Sense::hover());
-                            let slide = egui::vec2(size.x * (1. - search_slide), 0.);
-                            let mut field_ui = ui.new_child(
-                                egui::UiBuilder::new()
-                                    .id_salt("sliding-search")
-                                    .max_rect(field_rect.translate(slide))
-                                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                            );
-                            // Clip the slide horizontally while leaving the frame's vertical stroke visible.
-                            let toolbar_clip = ui.clip_rect();
-                            let slide_clip = Rect::from_min_max(
-                                egui::pos2(field_rect.left() - 1., toolbar_clip.top()),
-                                egui::pos2(field_rect.right() + 1., toolbar_clip.bottom()),
-                            );
-                            field_ui.set_clip_rect(toolbar_clip.intersect(slide_clip));
-                            let search_field = frame.show(&mut field_ui, |ui| {
-                                ui.set_width(166.);
-                                ui.spacing_mut().item_spacing.x = 4.;
-                                ui.with_layout(
-                                    egui::Layout::left_to_right(egui::Align::Center),
-                                    |ui| {
-                                        let response = ui
-                                            .add_sized(
-                                                [132., 30.],
-                                                actions::search_input(&mut self.search)
-                                                    .id(search_id)
-                                                    .interactive(self.search_open),
-                                            )
-                                            .on_hover_text("Escape to clear and close");
-                                        if focus_search {
-                                            response.request_focus();
-                                            if let Some(mut state) =
-                                                egui::TextEdit::load_state(ctx, search_id)
-                                            {
-                                                use egui::text::{CCursor, CCursorRange};
-                                                state.cursor.set_char_range(Some(
-                                                    CCursorRange::two(
-                                                        CCursor::new(0),
-                                                        CCursor::new(self.search.chars().count()),
-                                                    ),
-                                                ));
-                                                egui::TextEdit::store_state(ctx, search_id, state);
-                                            }
-                                        }
-                                        changed_search |= response.changed();
-                                        if !self.search.is_empty()
-                                            && actions::toolbar_button(
-                                                ui,
-                                                actions::ToolbarIcon::Clear,
-                                                "Clear search",
-                                                false,
-                                            )
-                                            .clicked()
-                                        {
-                                            self.search.clear();
-                                            changed_search = true;
-                                            response.request_focus();
-                                        }
-                                        response
-                                    },
-                                )
-                                .inner
-                            });
-                            if self.search_open
-                                && !focus_search
-                                && self.search.is_empty()
-                                && (search_field.response.clicked_elsewhere()
-                                    || search_field.inner.lost_focus())
-                            {
-                                search_field.inner.surrender_focus();
-                                self.search_open = false;
-                                ctx.request_repaint();
-                            }
-                        }
                     });
                 });
             });
@@ -1725,10 +1526,7 @@ impl eframe::App for App {
                                             rect,
                                             5.,
                                             if selected {
-                                                self.theme.color(
-                                                    "sidebar-selected-background",
-                                                    ui.visuals().selection.bg_fill,
-                                                )
+                                                actions::sidebar_selection(ui, &self.theme)
                                             } else {
                                                 ui.visuals().widgets.hovered.weak_bg_fill
                                             },
@@ -1753,10 +1551,7 @@ impl eframe::App for App {
                                         );
                                     }
                                     let color = if selected {
-                                        self.theme.color(
-                                            "sidebar-selected-text",
-                                            ui.visuals().text_color(),
-                                        )
+                                        Color32::WHITE
                                     } else {
                                         ui.visuals().text_color()
                                     };
@@ -1847,7 +1642,11 @@ impl eframe::App for App {
                                         &collection.name,
                                         data.versions.count(data.library.games.iter().enumerate()
                                             .filter_map(|(index, game)| collection.games.contains(&game.id).then_some(index))),
-                                        actions::CollectionIcon::Folder,
+                                        if collection.rules.is_some() {
+                                            actions::CollectionIcon::SmartFolder
+                                        } else {
+                                            actions::CollectionIcon::Folder
+                                        },
                                         self.view == view,
                                         &self.theme,
                                     );
@@ -1857,6 +1656,16 @@ impl eframe::App for App {
                                     response.context_menu(|ui| {
                                         ui.set_width(186.);
                                         ui.spacing_mut().item_spacing.y = 0.;
+                                        if let Some(rules) = &collection.rules {
+                                            if actions::menu_row(ui, "Edit filters…", "", true).clicked() {
+                                                self.collection_editor = Some(collections::Editor::edit_rules(
+                                                    collection.id,
+                                                    collection.name.clone(),
+                                                    rules.clone(),
+                                                ));
+                                                ui.close_menu();
+                                            }
+                                        }
                                         if actions::menu_row(ui, "Rename…", "", true).clicked() {
                                             self.collection_editor =
                                                 Some(collections::Editor::rename(
@@ -1897,13 +1706,7 @@ impl eframe::App for App {
                             ctx.memory_mut(|memory| memory.toggle_popup(popup_id));
                         }
                         let menu_open = ctx.memory(|memory| memory.is_popup_open(popup_id));
-                        if plus.hovered() || menu_open {
-                            ui.painter().rect_filled(
-                                plus.rect,
-                                7.,
-                                ui.visuals().widgets.hovered.weak_bg_fill,
-                            );
-                        }
+                        actions::paint_toolbar_hover(ui, &self.theme, &plus, menu_open);
                         if menu_open {
                             let mut close = false;
                             let menu = egui::Area::new(popup_id)
@@ -2245,6 +2048,7 @@ impl eframe::App for App {
                         self.list_view,
                         self.launcher.busy,
                         cover_radius,
+                        &self.theme,
                     );
                     return;
                 }
@@ -2466,17 +2270,9 @@ impl eframe::App for App {
                                 ui.id().with(&game.id),
                                 Sense::click(),
                             );
-                            if self.selected.contains(&game.id) || ui.rect_contains_pointer(art) {
-                                ui.painter().rect_stroke(
-                                    art.expand(4.),
-                                    cover_radius + 4,
-                                    Stroke::new(
-                                        2_f32,
-                                        self.theme
-                                            .color("highlight", ui.visuals().selection.bg_fill),
-                                    ),
-                                    StrokeKind::Outside,
-                                );
+                            let hovered = ui.rect_contains_pointer(art);
+                            if self.selected.contains(&game.id) || hovered {
+                                actions::paint_card_highlight(ui, art, cover_radius, &self.theme);
                             }
                             if let Some(texture) = game
                                 .cover
@@ -2487,18 +2283,7 @@ impl eframe::App for App {
                                     .corner_radius(cover_radius)
                                     .paint_at(ui, art);
                             } else {
-                                ui.painter().rect_filled(
-                                    art,
-                                    cover_radius,
-                                    self.theme.color("alternate-base", Color32::from_gray(45)),
-                                );
-                                ui.painter().text(
-                                    art.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    game.system.to_uppercase(),
-                                    FontId::proportional(20.),
-                                    self.theme.color("placeholder-text", Color32::GRAY),
-                                );
+                                self.art.paint_missing_cover(ui, art, cover_radius);
                             }
                             let mut job = egui::text::LayoutJob::simple(
                                 game.title.clone(),
@@ -2559,8 +2344,7 @@ impl eframe::App for App {
                             let selecting =
                                 ui.input(|input| input.modifiers.ctrl || input.modifiers.shift);
                             let show_play = !selecting
-                                && (self.scroll_test.is_some()
-                                    || ui.rect_contains_pointer(art));
+                                && (self.scroll_test.is_some() || hovered);
                             let resume = self.resumes.has(&playback.id);
                             let button = Rect::from_center_size(
                                 art.center(),
@@ -2710,16 +2494,14 @@ impl eframe::App for App {
             if changed {
                 settings_changed = true;
                 self.resumes.refresh = true;
-                if let Some(id) = self.preferences.get("theme") {
-                    let id = settings::effective_theme(ctx, id);
-                    match theme::Theme::load(
-                        &settings::theme_root(&self.data, &self.preferences_path, id),
-                        id,
-                    ) {
+                if let Some(selection) = self.preferences.get("theme") {
+                    let follows_system_theme = selection == "system";
+                    match settings::load_theme(ctx, &self.data, &self.preferences_path, selection) {
                         Ok(theme) => {
                             theme.apply(ctx);
                             self.theme = theme;
                             self.explicit_theme = true;
+                            self.follows_system_theme = follows_system_theme;
                         }
                         Err(error) => self.settings.message = error,
                     }
@@ -2764,25 +2546,19 @@ impl eframe::App for App {
             let cache = storage::cover_cache(&self.preferences_path);
             self.art = artwork::Artwork::with_cache(ctx.clone(), Some(cache));
         }
-        if self.preferences.get("theme") == Some("system")
-            || (!self.explicit_theme
-                && self.loaded.as_ref().is_some_and(|data| {
-                    data.library
-                        .settings
-                        .get("appearance.use_system_theme")
-                        .is_some_and(|s| s == "1")
-                }))
-        {
-            let id = settings::effective_theme(ctx, "system");
-            if self.theme.id != id {
-                if let Ok(theme) = theme::Theme::load(
-                    &settings::theme_root(&self.data, &self.preferences_path, id),
-                    id,
-                ) {
-                    theme.apply(ctx);
-                    self.theme = theme;
+        if self.follows_system_theme {
+            let now = Instant::now();
+            if now >= self.next_system_theme_check {
+                self.next_system_theme_check = now + Duration::from_secs(2);
+                if let Ok(theme) = settings::load_theme(ctx, &self.data, &self.preferences_path, "system") {
+                    if theme != self.theme {
+                        theme.apply(ctx);
+                        self.theme = theme;
+                        ctx.request_repaint();
+                    }
                 }
             }
+            ctx.request_repaint_after(self.next_system_theme_check.saturating_duration_since(now));
         }
         if settings_changed {
             self.apply_metadata();
@@ -2833,19 +2609,20 @@ impl eframe::App for App {
                 .vscroll(true)
                 .show(ctx, |ui| {
                     if let Some(path) = self.launcher.log.clone() {
-                        ui.label(path.to_string_lossy());
-                        if ui.button("Show log folder").clicked() {
+                        egui::CollapsingHeader::new("Game diagnostics").show(ui, |ui| {
+                            ui.label(path.to_string_lossy());
                             if let Some(parent) = path.parent() {
-                                if let Err(error) = actions::open_path(parent.to_owned()) {
-                                    self.launcher.message = error;
+                                if ui.button("Show log folder").clicked() {
+                                    if let Err(error) = actions::open_path(parent.to_owned()) {
+                                        self.launcher.message = error;
+                                    }
                                 }
                             }
-                        }
+                            ui.monospace(self.launcher.diagnostic_tail());
+                        });
                         ui.separator();
-                        ui.monospace(self.launcher.diagnostic_tail());
-                    } else {
-                        ui.label("No game session log is available yet.");
                     }
+                    self.session_log.show(ui);
                 });
         }
         let elapsed = update_started.elapsed();
@@ -2904,6 +2681,13 @@ fn main() {
         ..Default::default()
     };
     let mut options = options;
+    // Winit 0.30 emits file-drop events through X11, including under XWayland.
+    if std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty()) {
+        use winit::platform::x11::EventLoopBuilderExtX11;
+        options.event_loop_builder = Some(Box::new(|builder| {
+            builder.with_x11();
+        }));
+    }
     if args.restore_window && args.capture.is_none() && args.scroll_test.is_none() {
         if let Ok(prefs) = preferences::Preferences::load(&args.preferences) {
             options.viewport = window_state::restore(options.viewport, &prefs);

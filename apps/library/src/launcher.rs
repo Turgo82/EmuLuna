@@ -474,6 +474,12 @@ fn prepare(request: Request, stop: &AtomicBool) -> Result<Plan, String> {
         .get("bios_directory")
         .map(PathBuf::from)
         .unwrap_or_else(|| request.root.join("system"));
+    if catalog_id == "dolphin" && !bios_source.join("dolphin-emu/Sys/GC/font_western.bin").is_file() {
+        return Err(
+            "Dolphin system files are missing. Extract Dolphin.zip into the configured System Files folder so it contains dolphin-emu/Sys."
+                .into(),
+        );
+    }
     let bios = work.path().join("system");
     copy_bios(&bios_source, &bios, stop)?;
     let options_path = work.path().join("options.json");

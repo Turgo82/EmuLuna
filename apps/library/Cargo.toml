@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 [dependencies]
+winit = { version = "0.30", default-features = false, features = ["x11"] }
 eframe = { version = "=0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 emuluna-library-model = { path = "../../crates/library-model" }
 serde_json = "=1.0.154"

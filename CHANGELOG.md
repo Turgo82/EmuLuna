@@ -2,6 +2,16 @@
 
 This file records user-facing changes to EmuLuna releases.
 
+## [0.22.0] - 2026-12-07
+
+- Add Nintendo GameCube playback through the Dolphin libretro core, with disc detection, a four-player controller profile, and a system-files check.
+- Drag ROMs into the library and select local images for custom box art. Missing covers use TV test bars.
+- Align covers with similar aspect ratios and preserve distinct box formats.
+- Use amber folders for regular collections and teal filter folders for smart collections. Edit smart collection rules from the right-click menu.
+- Keep search visible and use consistent hover controls on library covers, saves, and screenshots. Dismiss the Rating submenu when the pointer moves to another item.
+- Move notification activity into Session log and show GitHub release notes inside the update prompt.
+- Add the optional Liquid Glass theme, theme-controlled toolbar shapes, live KDE System theme colors, and refreshed onboarding previews with fictional covers.
+
 ## [0.21.5] - 2026-11-19
 
 - Group ROM revisions and alternate versions under one library entry. Choose a preferred version from the Versions menu or the optional cover and list badges.

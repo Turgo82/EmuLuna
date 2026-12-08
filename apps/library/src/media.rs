@@ -573,6 +573,7 @@ impl Browser {
         list: bool,
         busy: bool,
         preview_radius: u8,
+        theme: &emuluna_theme::Theme,
     ) -> Option<Action> {
         let mut action = None;
         ui.horizontal(|ui| {
@@ -772,41 +773,32 @@ impl Browser {
                             self.selected = Some(entry.path.clone());
                         }
                         let selected = self.selected.as_ref() == Some(&entry.path);
-                        let show_controls = crate::actions::play_button_visible(ui, &response, selected);
-                        if show_controls {
-                            ui.painter().rect_stroke(
-                                rect.expand(3.),
-                                preview_radius.saturating_add(3),
-                                egui::Stroke::new(2., ui.visuals().selection.bg_fill),
-                                egui::StrokeKind::Outside,
-                            );
+                        let hovered = ui.rect_contains_pointer(rect);
+                        if selected || hovered {
+                            crate::actions::paint_card_highlight(ui, rect, preview_radius, theme);
                         }
+                        let show_controls =
+                            hovered && !ui.input(|input| input.modifiers.ctrl || input.modifiers.shift);
                         let can_open = self.kind == Kind::Screenshots || !busy;
-                        if show_controls && can_open {
-                            let button = egui::Rect::from_center_size(rect.center(), egui::vec2(100., 36.));
-                            let label = if self.kind == Kind::States { "▶ Load" } else { "Open" };
-                            let mut overlay = ui.new_child(
-                                egui::UiBuilder::new()
-                                    .id_salt("media-preview-button")
-                                    .max_rect(button)
-                                    .layout(egui::Layout::top_down(egui::Align::Center)),
-                            );
-                            if overlay.add_sized(
-                                button.size(),
-                                egui::Button::new(
-                                    egui::RichText::new(label).strong()
-                                        .color(ui.visuals().selection.stroke.color),
-                                )
-                                .fill(ui.visuals().selection.bg_fill)
-                                .corner_radius(8.),
-                            ).clicked() {
-                                action = Some(entry.open_action(self.kind));
-                            }
+                        let button = egui::Rect::from_center_size(
+                            rect.center(),
+                            egui::vec2(100., 36.),
+                        );
+                        let label = if self.kind == Kind::States { "▶ Load" } else { "Open" };
+                        if crate::actions::hover_controls(
+                            ui,
+                            "media-preview",
+                            button,
+                            show_controls,
+                            !can_open,
+                            label,
+                        ) {
+                            action = Some(entry.open_action(self.kind));
                         }
                         if self.kind == Kind::States {
-                            ui.label(egui::RichText::new(&entry.label).strong());
+                            ui.label(&entry.label);
                         } else {
-                            ui.label(egui::RichText::new(&entry.title).strong());
+                            ui.label(&entry.title);
                             ui.weak(&entry.system);
                         }
                         if response.double_clicked() && (self.kind == Kind::Screenshots || !busy) {

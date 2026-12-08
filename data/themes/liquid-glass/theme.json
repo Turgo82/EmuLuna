@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "id": "liquid-glass",
+  "name": "Liquid Glass",
+  "palette": {
+    "window": "#20212a",
+    "window-text": "#f7f5ff",
+    "base": "#20212a",
+    "alternate-base": "#171820",
+    "text": "#f7f5ff",
+    "button": "#303243",
+    "button-text": "#ebeaf0",
+    "highlight": "#b8a4ee",
+    "accent": "#b6a0e4",
+    "highlighted-text": "#201b2b",
+    "placeholder-text": "#a4a5b2",
+    "tooltip-base": "#303139",
+    "tooltip-text": "#ebeaf0",
+    "mid": "#505269",
+    "midlight": "#393a43",
+    "light": "#555560",
+    "dark": "#1b1c21",
+    "link": "#b6a0e4",
+    "link-visited": "#c6b2ee",
+    "disabled-text": "#70717d"
+  },
+  "colors": {
+    "rating-filled": "#f2c94c",
+    "rating-empty": "#55565e",
+    "controls-surface": "#d6a04a",
+    "controls-text": "#24170b",
+    "controls-subtle": "#493017",
+    "controls-accent": "#634016",
+    "controls-popup": "#f2d29b",
+    "controls-border": "#765123",
+    "controls-scrollbar": "#795521",
+    "sidebar-background": "#1c1d27",
+    "sidebar-selected-background": "#45405a",
+    "sidebar-selected-text": "#f7f4ff",
+    "navigation-background": "#262735",
+    "navigation-selected-background": "#45405a",
+    "settings-tab-selected-text": "#c5adef",
+    "navigation-selected-text": "#f7f4ff",
+    "toolbar-group-background": "#303244",
+    "toolbar-search-background": "#303244",
+    "toolbar-border": "#5a5c72",
+    "toolbar-selection-border": "#77718f"
+  },
+  "fonts": {
+    "game-title-weight": 400
+  },
+  "assets": {
+    "controls-background": null
+  },
+  "toolbar": {
+    "button-radius": 24,
+    "group-radius": 24,
+    "search-radius": 24
+  }
+}

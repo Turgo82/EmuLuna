@@ -283,7 +283,7 @@ fn quality_label(quality: u8) -> &'static str {
         _ => "85 — Balanced (recommended)",
     }
 }
-fn read_source(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read_source(path: &Path) -> Result<Vec<u8>, String> {
     let file = File::open(path).map_err(|e| e.to_string())?;
     let metadata = file.metadata().map_err(|e| e.to_string())?;
     if !metadata.is_file() || metadata.len() > 32 * 1024 * 1024 {

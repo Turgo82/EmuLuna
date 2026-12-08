@@ -33,6 +33,7 @@ pub struct Picker {
     cancel: Option<Arc<AtomicBool>>,
     status: String,
     replace_metadata: bool,
+    custom_cover: Option<mpsc::Receiver<Result<bool, String>>>,
 }
 impl Picker {
     pub fn open(&mut self, game: Game, root: &Path, ctx: &egui::Context) {
@@ -163,6 +164,19 @@ impl Picker {
         });
     }
     pub fn show(&mut self, ctx: &egui::Context, root: &Path, quality: u8) -> bool {
+        if let Some(result) = self.custom_cover.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.custom_cover = None;
+            match result {
+                Ok(true) => {
+                    self.stop();
+                    self.game = None;
+                    return true;
+                }
+                Ok(false) => {}
+                Err(error) => self.status = format!("Could not use image: {error}"),
+            }
+        }
+
         if let Some(rx) = &self.receiver {
             while let Ok(event) = rx.try_recv() {
                 match event {
@@ -197,6 +211,7 @@ impl Picker {
         let mut open = true;
         let mut search = false;
         let mut save = false;
+        let mut choose_image = false;
         let contents = |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing = egui::vec2(12., 10.);
             ui.heading(format!("Find a cover for {}", game.title));
@@ -308,6 +323,9 @@ impl Picker {
                 }
             }
             ui.horizontal(|ui| {
+                if ui.add_enabled(self.custom_cover.is_none(), egui::Button::new("Choose image…")).clicked() {
+                    choose_image = true;
+                }
                 if ui
                     .add_sized([90., 36.], egui::Button::new("Cancel"))
                     .clicked()
@@ -315,7 +333,7 @@ impl Picker {
                     close = true;
                 }
                 if ui
-                    .add_enabled_ui(self.selected.is_some(), |ui| {
+                    .add_enabled_ui(self.selected.is_some() && self.custom_cover.is_none(), |ui| {
                         ui.add_sized([170., 36.], egui::Button::new("Use selected cover"))
                     })
                     .inner
@@ -338,6 +356,23 @@ impl Picker {
             .show(ctx, contents);
         if search && !self.query.trim().is_empty() {
             self.search(root, ctx);
+        }
+        if choose_image {
+            let (tx, rx) = mpsc::channel();
+            self.custom_cover = Some(rx);
+            let root = root.to_owned();
+            let id = game.id.clone();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let result = (|| {
+                    let Some(path) = choose_cover_file()? else { return Ok(false); };
+                    let bytes = crate::settings::conversion::read_source(&path)?;
+                    save_cover(&root, &id, &bytes, quality, None)?;
+                    Ok(true)
+                })();
+                let _ = tx.send(result);
+                ctx.request_repaint();
+            });
         }
         if save {
             if let Some(item) = self.selected.and_then(|i| self.results.get(i)) {
@@ -552,6 +587,24 @@ fn score(query: &str, title: &str) -> usize {
         0
     }
 }
+fn choose_cover_file() -> Result<Option<std::path::PathBuf>, String> {
+    let output = std::process::Command::new("kdialog")
+        .args(["--title", "Choose box art", "--getopenfilename", ".", "Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"])
+        .output()
+        .or_else(|_| {
+            std::process::Command::new("zenity")
+                .args(["--file-selection", "--title=Choose box art", "--file-filter=Images | *.png *.jpg *.jpeg *.webp *.gif *.bmp"])
+                .output()
+        })
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let path = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
+    let path = path.trim_end_matches(['\r', '\n']);
+    Ok((!path.is_empty()).then(|| path.into()))
+}
+
 fn save_cover(
     root: &Path,
     id: &str,

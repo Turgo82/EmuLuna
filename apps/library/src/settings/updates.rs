@@ -17,6 +17,7 @@ struct GithubRelease {
     draft: bool,
     prerelease: bool,
     assets: Vec<Asset>,
+    body: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +32,7 @@ enum Status {
     Available {
         version: Version,
         page: String,
+        changelog: Option<String>,
         appimage: Option<String>,
         checksum: Option<String>,
     },
@@ -68,6 +70,7 @@ fn compare(payload: &[u8], installed: &str) -> Result<Status, String> {
     Ok(Status::Available {
         page: format!("{REPO}/releases/tag/{}", release.tag_name),
         version,
+        changelog: release.body.filter(|body| !body.trim().is_empty()),
         appimage: appimage.map(|asset| asset.browser_download_url.clone()),
         checksum,
     })
@@ -78,6 +81,7 @@ pub struct Checker {
     started: bool,
     automatic_check: bool,
     prompt_pending: bool,
+    show_changelog: bool,
     receiver: Option<mpsc::Receiver<Result<Status, String>>>,
     status: Option<Result<Status, String>>,
     browser_error: Option<String>,
@@ -93,6 +97,7 @@ impl Checker {
         self.started = true;
         self.automatic_check = automatic;
         self.prompt_pending = false;
+        self.show_changelog = false;
         self.status = None;
         self.browser_error = None;
         let (tx, rx) = mpsc::channel();
@@ -217,15 +222,16 @@ impl Checker {
         }
         let Some(Ok(Status::Available {
             version,
-            page,
+            changelog,
             appimage,
             ..
         })) = &self.status
         else {
             return;
         };
+        let mut show_changelog = self.show_changelog;
         let response = egui::Modal::new(egui::Id::new("app-update-available")).show(ctx, |ui| {
-            ui.set_max_width(400.);
+            ui.set_width((ctx.screen_rect().width() - 40.).clamp(120., 480.));
             ui.heading(format!("EmuLuna {version} is available"));
             if let Some(error) = &self.browser_error {
                 ui.label(error);
@@ -238,21 +244,43 @@ impl Checker {
                 });
                 return (false, None, false);
             }
+            if show_changelog {
+                ui.separator();
+                ui.strong("Release notes");
+                egui::ScrollArea::vertical()
+                    .id_salt(("update-changelog", version))
+                    .max_height((ctx.screen_rect().height() - 200.).clamp(48., 340.))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                changelog.as_deref().unwrap_or("This release has no notes."),
+                            )
+                            .wrap()
+                            .selectable(true),
+                        );
+                    });
+                ui.separator();
+            }
             ui.add_space(10.);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let later = ui.button("Later").clicked();
-                let release = ui
-                    .button("Release notes")
-                    .clicked()
-                    .then_some(page.as_str());
+                let label = if show_changelog {
+                    "Hide changelog"
+                } else {
+                    "Changelog"
+                };
+                if ui.button(label).clicked() {
+                    show_changelog = !show_changelog;
+                }
                 let install = self.can_install() && ui.button("Update and restart").clicked();
                 let download = appimage
                     .as_deref()
                     .filter(|_| !self.can_install() && ui.button("Download AppImage").clicked());
-                (later, download.or(release), install)
+                (later, download, install)
             })
             .inner
         });
+        self.show_changelog = show_changelog;
         let dismissed = response.should_close();
         let (later, link, install) = response.inner;
         let mut opened = false;
@@ -354,6 +382,7 @@ mod tests {
         let release = |tag: &str, prerelease: bool, draft: bool| {
             serde_json::to_vec(&serde_json::json!({
                 "tag_name": tag, "draft": draft, "prerelease": prerelease,
+                "body": "## What changed\n- Updated collection icons.",
                 "assets": [{"name":"EmuLuna.AppImage","browser_download_url":format!("{REPO}/releases/download/{tag}/EmuLuna.AppImage")}],
             })).unwrap()
         };
@@ -361,8 +390,9 @@ mod tests {
             compare(&release("v0.20.10", false, false), "0.20.2"),
             Ok(Status::Available {
                 appimage: Some(_),
+                changelog: Some(body),
                 ..
-            })
+            }) if body == "## What changed\n- Updated collection icons."
         ));
         for payload in [
             release("v0.20.2", false, false),

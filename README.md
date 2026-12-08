@@ -33,6 +33,7 @@ Choose a console and its playback core in **Settings → Cores**. Install cores 
 | Nintendo (NES) | FCEUmm, Nestopia |
 | Nintendo 64 | Mupen64Plus-Next (GLideN64), ParaLLEl N64 |
 | Nintendo DS | DeSmuME |
+| Nintendo GameCube | Dolphin |
 | Odyssey² | O2EM |
 | Sega 32X | PicoDrive |
 | Sega CD / Mega-CD | Genesis Plus GX, PicoDrive |
@@ -52,6 +53,14 @@ Choose a console and its playback core in **Settings → Cores**. Install cores 
 | WonderSwan Color | Beetle Wonderswan |
 
 See the [core catalog](data/cores.json) for BIOS requirements and core options.
+
+### Nintendo GameCube setup
+
+1. Select **Nintendo GameCube** and install **Dolphin** in **Settings → Cores**.
+2. Extract the [official Dolphin system-files archive](https://buildbot.libretro.com/assets/system/Dolphin.zip) into the folder shown in **Settings → System Files**. The result should contain `dolphin-emu/Sys`.
+3. Import a GameCube disc image such as `.iso`, `.gcm`, or `.rvz`. For compressed images with an ambiguous extension, choose **Nintendo GameCube** in the import dialog.
+
+GameCube playback uses OpenGL. See the [Dolphin core documentation](https://docs.libretro.com/library/dolphin/) for system-file details.
 
 ## Build and run
 

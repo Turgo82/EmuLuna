@@ -10,7 +10,7 @@ pub struct Editor {
     games: Vec<String>,
     error: String,
     focus_name: bool,
-    rename_id: Option<i64>,
+    edit_id: Option<i64>,
 }
 impl Editor {
     pub fn new(smart: bool, games: Vec<String>) -> Self {
@@ -20,15 +20,24 @@ impl Editor {
             games,
             error: String::new(),
             focus_name: true,
-            rename_id: None,
+            edit_id: None,
         }
     }
 
     pub fn rename(id: i64, name: String) -> Self {
         Self {
             name,
-            rename_id: Some(id),
+            edit_id: Some(id),
             ..Self::new(false, Vec::new())
+        }
+    }
+
+    pub fn edit_rules(id: i64, name: String, rules: SmartRules) -> Self {
+        Self {
+            name,
+            rules: Some(rules),
+            edit_id: Some(id),
+            ..Self::new(true, Vec::new())
         }
     }
 
@@ -65,13 +74,18 @@ impl Editor {
             .map_err(|error| error.to_string())?;
         db.pragma_update(None, "foreign_keys", true)
             .map_err(|error| error.to_string())?;
-        if let Some(id) = self.rename_id {
-            let changed = db
-                .execute(
+        if let Some(id) = self.edit_id {
+            let changed = match rules {
+                Some(rules) => db.execute(
+                    "UPDATE collections SET name=?1, rules=?2 WHERE id=?3 AND rules IS NOT NULL",
+                    params![name, rules, id],
+                ),
+                None => db.execute(
                     "UPDATE collections SET name=?1 WHERE id=?2",
                     params![name, id],
-                )
-                .map_err(|error| error.to_string())?;
+                ),
+            }
+            .map_err(|error| error.to_string())?;
             return (changed == 1)
                 .then_some(id)
                 .ok_or_else(|| "This collection no longer exists.".into());
@@ -102,7 +116,9 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.set_width((ctx.screen_rect().width() - 52.).min(440.));
                 ui.spacing_mut().interact_size.y = 30.;
-                ui.heading(if self.rename_id.is_some() {
+                ui.heading(if self.edit_id.is_some() && self.rules.is_some() {
+                    "Edit smart collection"
+                } else if self.edit_id.is_some() {
                     "Rename collection"
                 } else if self.rules.is_some() {
                     "New smart collection"
@@ -281,6 +297,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(record, ("New".into(), "{\"favorite\":true}".into()));
+        let edited = SmartRules {
+            minimum_rating: Some(4),
+            ..Default::default()
+        };
+        assert_eq!(Editor::edit_rules(1, "New".into(), edited.clone()).save(&library).unwrap(), 1);
+        assert!(Editor::edit_rules(2, "Other".into(), edited).save(&library).is_err());
+        let serialized: String = db
+            .query_row("SELECT rules FROM collections WHERE id=1", [], |row| row.get(0))
+            .unwrap();
+        let rules: SmartRules = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(rules.minimum_rating, Some(4));
+        assert!(!rules.favorite);
         delete(&library, 1).unwrap();
         let remaining = db.query_row(
             "SELECT (SELECT sum(id) FROM collections), (SELECT sum(collection_id) FROM collection_games), (SELECT count(*) FROM games)",

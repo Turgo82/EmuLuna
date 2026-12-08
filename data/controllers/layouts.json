@@ -1,4 +1,214 @@
 {
+  "gamecube": {
+    "title": "GameCube controller",
+    "size": [
+      600,
+      310
+    ],
+    "image": "gamecube.png",
+    "controls": [
+      {
+        "action": "button:4096",
+        "rect": [
+          102,
+          43,
+          45,
+          24
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:8192",
+        "rect": [
+          433,
+          43,
+          45,
+          24
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:256",
+        "rect": [
+          487,
+          73,
+          45,
+          24
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:8",
+        "rect": [
+          286,
+          113,
+          28,
+          24
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:1",
+        "rect": [
+          416,
+          121,
+          31,
+          31
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:2",
+        "rect": [
+          382,
+          153,
+          31,
+          31
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:1024",
+        "rect": [
+          457,
+          103,
+          31,
+          31
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:2048",
+        "rect": [
+          415,
+          83,
+          31,
+          31
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:64",
+        "rect": [
+          202,
+          168,
+          19,
+          19
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:128",
+        "rect": [
+          202,
+          204,
+          19,
+          19
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:32",
+        "rect": [
+          184,
+          186,
+          19,
+          19
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:16",
+        "rect": [
+          220,
+          186,
+          19,
+          19
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "axis:1:-1",
+        "rect": [
+          152,
+          91,
+          18,
+          18
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "axis:1:1",
+        "rect": [
+          152,
+          129,
+          18,
+          18
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "axis:0:-1",
+        "rect": [
+          133,
+          110,
+          18,
+          18
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "axis:0:1",
+        "rect": [
+          171,
+          110,
+          18,
+          18
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "axis:3:-1",
+        "rect": [
+          359,
+          180,
+          18,
+          18
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "axis:3:1",
+        "rect": [
+          359,
+          218,
+          18,
+          18
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "axis:2:-1",
+        "rect": [
+          340,
+          199,
+          18,
+          18
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "axis:2:1",
+        "rect": [
+          378,
+          199,
+          18,
+          18
+        ],
+        "ellipse": true
+      }
+    ]
+  },
   "nes": {
     "title": "NES controller",
     "size": [

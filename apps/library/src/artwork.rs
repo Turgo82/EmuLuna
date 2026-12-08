@@ -156,6 +156,7 @@ struct Request {
     box_art: bool,
 }
 pub struct Artwork {
+    missing_cover: Option<egui::TextureHandle>,
     entries: HashMap<PathBuf, Entry>,
     previews: HashMap<PathBuf, Entry>,
     pending: HashMap<PathBuf, u64>,
@@ -255,6 +256,7 @@ impl Artwork {
         }));
 
         Self {
+            missing_cover: None,
             entries: HashMap::new(),
             previews: HashMap::new(),
             pending: HashMap::new(),
@@ -369,6 +371,41 @@ impl Artwork {
             self.previews.remove(&key);
         }
     }
+    pub fn paint_missing_cover(
+        &mut self,
+        ui: &egui::Ui,
+        bounds: egui::Rect,
+        radius: u8,
+    ) {
+        let texture = self.missing_cover.get_or_insert_with(|| {
+            let rows = [
+                ([0xb5b5b5, 0xaaaa20, 0x28a5a5, 0x299c38, 0xa82c9d, 0xa42c30, 0x293eaa], 42),
+                ([0x293eaa, 0x1d1e24, 0xa82c9d, 0x1d1e24, 0x28a5a5, 0x1d1e24, 0xb5b5b5], 6),
+                ([0x16253e, 0xb5b5b5, 0x282040, 0x18191c, 0x292a2e, 0x18191c, 0x303136], 12),
+            ];
+            let mut pixels = Vec::with_capacity(70 * 60);
+            for (bars, height) in rows {
+                for _ in 0..height {
+                    for rgb in bars {
+                        let color = egui::Color32::from_rgb(
+                            (rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8,
+                        );
+                        pixels.extend(std::iter::repeat_n(color, 10));
+                    }
+                }
+            }
+            self.ctx.load_texture(
+                "missing-box-art-bars",
+                egui::ColorImage { size: [70, 60], pixels },
+                egui::TextureOptions::NEAREST,
+            )
+        });
+        egui::Image::new((texture.id(), bounds.size()))
+            .corner_radius(radius)
+            .paint_at(ui, bounds);
+
+    }
+
     pub fn fitted_rect(&self, path: &Path, bounds: egui::Rect) -> egui::Rect {
         if let Some(size) = self.size(path) {
             let scale = (bounds.width() / size.x).min(bounds.height() / size.y);

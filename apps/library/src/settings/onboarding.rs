@@ -85,9 +85,10 @@ impl Preview {
                         env.themes
                             .iter()
                             .find(|(id, _)| id == &self.theme)
-                            .map_or(self.theme.as_str(), |(_, name)| name),
+                            .map_or(if self.theme == "system" { "System theme" } else { self.theme.as_str() }, |(_, name)| name),
                     )
                     .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.theme, "system".into(), "System theme");
                         for (id, name) in env.themes {
                             ui.selectable_value(&mut self.theme, id.clone(), name);
                         }
@@ -101,45 +102,23 @@ impl Preview {
                 &mut picker,
             );
             ui.add_space(12.);
-            let id = effective_theme(ui.ctx(), &self.theme);
-            if self
-                .theme_preview
-                .as_ref()
-                .is_none_or(|(previous, _)| previous != id)
+            let system_theme = (self.theme == "system").then(|| {
+                load_theme(ui.ctx(), env.data, env.preferences_path, "system").ok()
+            }).flatten();
+            if self.theme != "system"
+                && self.theme_preview.as_ref().is_none_or(|(id, _)| id != &self.theme)
             {
                 self.theme_preview = Some((
-                    id.to_owned(),
-                    Theme::load(&theme_root(env.data, env.preferences_path, id), id).ok(),
+                    self.theme.clone(),
+                    load_theme(ui.ctx(), env.data, env.preferences_path, &self.theme).ok(),
                 ));
             }
-            let theme = self
-                .theme_preview
-                .as_ref()
-                .and_then(|(_, theme)| theme.as_ref())
-                .unwrap_or(env.theme);
-            let width = ui.available_width().min(460.);
-            let screenshot = env
-                .data
-                .join("themes")
-                .join(id)
-                .join("library-preview.webp");
-            if matches!(id, "luna" | "classic" | "daylight")
-                && theme_root(env.data, env.preferences_path, id) == env.data.join("themes")
-                && screenshot.is_file()
-            {
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(width, width * 0.64), egui::Sense::hover());
-                if let Some(texture) = env.artwork.texture(&screenshot) {
-                    let bounds = env.artwork.fitted_rect(&screenshot, rect);
-                    egui::Image::new((texture, bounds.size()))
-                        .corner_radius(8.)
-                        .paint_at(ui, bounds);
-                } else {
-                    ui.put(rect, egui::Spinner::new());
-                }
+            let theme = if self.theme == "system" {
+                system_theme.as_ref()
             } else {
-                library_preview(ui, theme, width);
-            }
+                self.theme_preview.as_ref().and_then(|(_, theme)| theme.as_ref())
+            }.unwrap_or(env.theme);
+            library_preview(ui, theme, ui.available_width().min(460.));
         };
         if split {
             ui.horizontal_top(show);
@@ -700,9 +679,32 @@ fn library_preview(ui: &mut egui::Ui, theme: &Theme, width: f32) {
         bold(11.),
         text,
     );
-    p.rect_filled(area(154., 6., 61., 21.), 10., selected);
+    let button_radius = theme.toolbar_radius("button-radius", 7.) * scale;
+    let group_radius = theme.toolbar_radius("group-radius", 10.) * scale;
+    let search_radius = theme.toolbar_radius("search-radius", 8.) * scale;
+    let group_fill = color("toolbar-group-background", Color32::TRANSPARENT);
+    let toolbar_border = egui::Stroke::new(scale, color("toolbar-border", line));
+    for bounds in [area(112., 5., 36., 23.), area(151., 5., 228., 23.)] {
+        p.rect(bounds, group_radius, group_fill, toolbar_border, egui::StrokeKind::Inside);
+    }
+    p.rect_filled(area(114., 7., 15., 19.), button_radius, selected);
+    for x in [118., 123.] {
+        for y in [14., 19.] {
+            p.rect_filled(area(x, y, 2.5, 2.5), 0., selected_text);
+        }
+    }
+    for y in [13., 17., 21.] {
+        p.line_segment([at(133., y), at(143., y)], egui::Stroke::new(scale, text));
+    }
+    p.rect_filled(area(154., 7., 61., 19.), button_radius, selected);
+    p.rect(
+        area(386., 5., 86., 23.), search_radius,
+        color("toolbar-search-background", color("button", base)),
+        toolbar_border, egui::StrokeKind::Inside,
+    );
+    p.text(at(396., 16.), egui::Align2::LEFT_CENTER, "Search", font(10.), muted);
     for (x, label, fg) in [
-        (184., "Library", selected_text),
+        (184., "Library", color("toolbar-tab-selected-text", selected_text)),
         (255., "Save States", text),
         (336., "Screenshots", text),
     ] {
@@ -721,9 +723,9 @@ fn library_preview(ui: &mut egui::Ui, theme: &Theme, width: f32) {
         bold(10.),
         muted,
     );
-    p.rect_filled(area(6., 64., 106., 20.), 4., selected);
+    p.rect_filled(area(6., 64., 106., 20.), 4., crate::actions::sidebar_selection(ui, theme));
     for (y, label, fg) in [
-        (74., "Nintendo 64", selected_text),
+        (74., "Nintendo 64", Color32::WHITE),
         (96., "Sega Saturn", text),
         (118., "PlayStation", text),
         (155., "Collections", muted),
