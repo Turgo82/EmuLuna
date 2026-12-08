@@ -6,8 +6,19 @@ pub struct About {
     spin: Option<Instant>,
     legal: bool,
     unlock_sound_pending: bool,
+    unlock_sound: Option<(sdl2::audio::AudioQueue<i16>, Instant)>,
 }
 impl About {
+    pub fn poll_unlock_sound(&mut self, ctx: &egui::Context) {
+        if let Some((_, expires)) = &self.unlock_sound {
+            if let Some(remaining) = expires.checked_duration_since(Instant::now()) {
+                ctx.request_repaint_after(remaining);
+            } else {
+                self.unlock_sound = None;
+            }
+        }
+    }
+
     fn click_logo(&mut self, prefs: &mut Preferences, library: &Library) {
         self.clicks += 1;
         if self.clicks == 4 {
@@ -58,7 +69,14 @@ impl About {
         if self.unlock_sound_pending {
             self.unlock_sound_pending = false;
             if value(prefs, env.library, "volume", "80") != "0" {
-                play_unlock_sound(prefs.get("native.audio_output").unwrap_or("").to_owned());
+                let output = value(prefs, env.library, "native.audio_output", "");
+                match play_unlock_sound(output) {
+                    Ok(sound) => {
+                        self.unlock_sound = Some(sound);
+                        self.poll_unlock_sound(ctx);
+                    }
+                    Err(error) => eprintln!("Unlock sound unavailable: {error}"),
+                }
             }
         }
         if close {
@@ -89,46 +107,40 @@ impl About {
     }
 }
 
-fn play_unlock_sound(output: String) {
-    std::thread::spawn(move || {
-        let result = (|| {
-            let sdl = sdl2::init()?;
-            let audio = sdl.audio()?;
-            let mut stream = sdl2::rwops::RWops::from_bytes(include_bytes!(
-                "../../../../data/sounds/unlock-pop.wav"
-            ))?;
-            let wav = sdl2::audio::AudioSpecWAV::load_wav_rw(&mut stream)?;
-            if wav.format != sdl2::audio::AudioFormat::S16LSB {
-                return Err("Unsupported unlock sound format".to_owned());
-            }
-            let samples = wav
-                .buffer()
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|b| (i16::from_le_bytes(*b) as f32 * 0.6) as i16)
-                .collect::<Vec<_>>();
-            let spec = sdl2::audio::AudioSpecDesired {
-                freq: Some(wav.freq),
-                channels: Some(wav.channels),
-                samples: Some(1024),
-            };
-            let selected = (!output.is_empty()).then_some(output.as_str());
-            let device = audio
-                .open_queue::<i16, _>(selected, &spec)
-                .or_else(|_| audio.open_queue::<i16, _>(None, &spec))?;
-            device.queue_audio(&samples)?;
-            device.resume();
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while device.size() > 0 && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            Ok::<_, String>(())
-        })();
-        if let Err(e) = result {
-            eprintln!("Unlock sound unavailable: {e}");
-        }
-    });
+fn play_unlock_sound(output: &str) -> Result<(sdl2::audio::AudioQueue<i16>, Instant), String> {
+    let audio = sdl2::init()?.audio()?;
+    let mut stream = sdl2::rwops::RWops::from_bytes(include_bytes!(
+        "../../../../data/sounds/unlock-pop.wav"
+    ))?;
+    let wav = sdl2::audio::AudioSpecWAV::load_wav_rw(&mut stream)?;
+    if wav.format != sdl2::audio::AudioFormat::S16LSB {
+        return Err("Unsupported unlock sound format".into());
+    }
+    let samples = wav
+        .buffer()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| (i16::from_le_bytes(*b) as f32 * 0.6) as i16)
+        .collect::<Vec<_>>();
+    let spec = sdl2::audio::AudioSpecDesired {
+        freq: Some(wav.freq),
+        channels: Some(wav.channels),
+        samples: Some(1024),
+    };
+    let selected = (!output.is_empty()).then_some(output);
+    let device = audio
+        .open_queue::<i16, _>(selected, &spec)
+        .or_else(|_| audio.open_queue::<i16, _>(None, &spec))?;
+    device.queue_audio(&samples)?;
+    device.resume();
+    // SDL plays the queue independently. Keep the device open through the audio buffer tail.
+    let actual = device.spec();
+    let duration = Duration::from_secs_f64(
+        (samples.len() as f64 / f64::from(actual.channels) + f64::from(actual.samples) * 2.)
+            / f64::from(actual.freq),
+    );
+    Ok((device, Instant::now() + duration))
 }
 
 #[cfg(test)]

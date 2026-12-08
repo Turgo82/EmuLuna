@@ -14,6 +14,14 @@ pub const FOLDER: &str = "EmuLuna";
 const INDEX: &str = "library.sqlite3";
 const LAYOUT: &str = "settings/.library-layout";
 
+pub(crate) fn prepare_dolphin_sys(system_dir: &Path) -> Result<PathBuf, String> {
+    let sys = system_dir.join("dolphin-emu").join("Sys");
+    fs::create_dir_all(&sys).map_err(|error| {
+        format!("Could not create the Dolphin Sys folder at {}: {error}", sys.display())
+    })?;
+    Ok(sys)
+}
+
 fn home() -> PathBuf {
     std::env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from)
 }

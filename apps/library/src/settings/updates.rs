@@ -1,4 +1,4 @@
-use super::appimage_update::{self, PreparedUpdate};
+use super::appimage_update::{self, PreparedUpdate, Progress};
 use eframe::egui;
 use semver::Version;
 use serde::Deserialize;
@@ -24,6 +24,8 @@ struct GithubRelease {
 struct Asset {
     name: String,
     browser_download_url: String,
+    #[serde(default)]
+    size: u64,
 }
 
 #[derive(Debug, PartialEq)]
@@ -34,6 +36,7 @@ enum Status {
         page: String,
         changelog: Option<String>,
         appimage: Option<String>,
+        appimage_size: u64,
         checksum: Option<String>,
     },
 }
@@ -72,8 +75,14 @@ fn compare(payload: &[u8], installed: &str) -> Result<Status, String> {
         version,
         changelog: release.body.filter(|body| !body.trim().is_empty()),
         appimage: appimage.map(|asset| asset.browser_download_url.clone()),
+        appimage_size: appimage.map_or(0, |asset| asset.size),
         checksum,
     })
+}
+
+enum DownloadEvent {
+    Progress(Progress),
+    Finished(Result<PreparedUpdate, String>),
 }
 
 #[derive(Default)]
@@ -85,7 +94,8 @@ pub struct Checker {
     receiver: Option<mpsc::Receiver<Result<Status, String>>>,
     status: Option<Result<Status, String>>,
     browser_error: Option<String>,
-    download: Option<mpsc::Receiver<Result<PreparedUpdate, String>>>,
+    download: Option<mpsc::Receiver<DownloadEvent>>,
+    download_progress: Option<Progress>,
     ready: Option<PreparedUpdate>,
 }
 
@@ -137,15 +147,19 @@ impl Checker {
 
     pub fn poll(&mut self, ctx: &egui::Context, automatic: bool) {
         if let Some(receiver) = &self.download {
-            let result = match receiver.try_recv() {
-                Ok(result) => Some(result),
-                Err(mpsc::TryRecvError::Empty) => None,
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    Some(Err("The update download ended unexpectedly.".into()))
+            let result = loop {
+                match receiver.try_recv() {
+                    Ok(DownloadEvent::Progress(progress)) => self.download_progress = Some(progress),
+                    Ok(DownloadEvent::Finished(result)) => break Some(result),
+                    Err(mpsc::TryRecvError::Empty) => break None,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        break Some(Err("The update download ended unexpectedly.".into()));
+                    }
                 }
             };
             if let Some(result) = result {
                 self.download = None;
+                self.download_progress = None;
                 match result {
                     Ok(update) => self.ready = Some(update),
                     Err(error) => self.browser_error = Some(error),
@@ -201,12 +215,61 @@ impl Checker {
         let (url, checksum) = (url.clone(), checksum.clone());
         let (tx, rx) = mpsc::channel();
         self.download = Some(rx);
+        self.download_progress = Some(Progress::Connecting);
         self.browser_error = None;
         let ctx = ctx.clone();
+        let viewport = ctx.viewport_id();
         std::thread::spawn(move || {
-            let _ = tx.send(appimage_update::prepare(image, &url, &checksum));
+            let result = appimage_update::prepare(image, &url, &checksum, |progress| {
+                let _ = tx.send(DownloadEvent::Progress(progress));
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+                ctx.request_repaint_of(viewport);
+            });
+            let _ = tx.send(DownloadEvent::Finished(result));
             ctx.request_repaint_of(egui::ViewportId::ROOT);
+            ctx.request_repaint_of(viewport);
         });
+    }
+
+    fn show_download_progress(&self, ui: &mut egui::Ui) {
+        if self.ready.is_some() {
+            ui.label("Update ready. EmuLuna will restart when current work finishes.");
+            return;
+        }
+        let (done, total, moving) = match self.download_progress {
+            Some(Progress::Downloading(bytes)) => {
+                let total = match self.status {
+                    Some(Ok(Status::Available { appimage_size, .. })) if bytes <= appimage_size => {
+                        appimage_size
+                    }
+                    _ => 0,
+                };
+                const MIB: f64 = 1024. * 1024.;
+                if total > 0 {
+                    ui.label(format!(
+                        "Downloading update… {:.1} / {:.1} MiB · {:.0}%",
+                        bytes as f64 / MIB,
+                        total as f64 / MIB,
+                        bytes as f64 / total as f64 * 100.
+                    ));
+                } else {
+                    ui.label(format!(
+                        "Downloading update… {:.1} MiB received",
+                        bytes as f64 / MIB
+                    ));
+                }
+                (bytes, total, true)
+            }
+            Some(Progress::Verifying) => {
+                ui.label("Verifying the downloaded update…");
+                (1, 1, false)
+            }
+            _ => {
+                ui.label("Preparing the update download…");
+                (0, 0, true)
+            }
+        };
+        crate::activity::progress(ui, ui.available_width(), 18., done, total, moving);
     }
 
     pub fn restart_if_ready(&mut self, ctx: &egui::Context) {
@@ -237,11 +300,7 @@ impl Checker {
                 ui.label(error);
             }
             if self.installing() {
-                ui.label(if self.ready.is_some() {
-                    "Update ready. EmuLuna will restart when current work finishes."
-                } else {
-                    "Downloading and verifying the update…"
-                });
+                self.show_download_progress(ui);
                 return (false, None, false);
             }
             if show_changelog {
@@ -364,11 +423,7 @@ impl Checker {
             self.start_install(ui.ctx());
         }
         if self.installing() {
-            ui.label(if self.ready.is_some() {
-                "Update ready. EmuLuna will restart when current work finishes."
-            } else {
-                "Downloading and verifying the update…"
-            });
+            self.show_download_progress(ui);
         }
     }
 }
@@ -383,13 +438,14 @@ mod tests {
             serde_json::to_vec(&serde_json::json!({
                 "tag_name": tag, "draft": draft, "prerelease": prerelease,
                 "body": "## What changed\n- Updated collection icons.",
-                "assets": [{"name":"EmuLuna.AppImage","browser_download_url":format!("{REPO}/releases/download/{tag}/EmuLuna.AppImage")}],
+                "assets": [{"name":"EmuLuna.AppImage","size":10485760,"browser_download_url":format!("{REPO}/releases/download/{tag}/EmuLuna.AppImage")}],
             })).unwrap()
         };
         assert!(matches!(
             compare(&release("v0.20.10", false, false), "0.20.2"),
             Ok(Status::Available {
                 appimage: Some(_),
+                appimage_size: 10485760,
                 changelog: Some(body),
                 ..
             }) if body == "## What changed\n- Updated collection icons."

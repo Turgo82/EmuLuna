@@ -271,6 +271,7 @@ impl Settings {
             self.maintenance.refresh_firmware();
             self.tools.cores_changed = false;
         }
+        self.about.poll_unlock_sound(ctx);
         if self.about_open
             && self
                 .about

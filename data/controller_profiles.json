@@ -628,6 +628,94 @@
     "analog": false,
     "diagram": "odyssey2"
   },
+  "sgx": {
+    "players": 5,
+    "shape": "gamepad",
+    "primary": [
+      64,
+      128,
+      32,
+      16,
+      8,
+      4,
+      256,
+      1,
+      2,
+      512,
+      1024,
+      2048,
+      4096
+    ],
+    "labels": {
+      "8": "Run",
+      "256": "I",
+      "1": "II",
+      "2": "III",
+      "512": "IV",
+      "1024": "V",
+      "2048": "VI",
+      "4096": "Two / six-button mode"
+    },
+    "analog": false,
+    "diagram": "sgx"
+  },
+  "pcfx": {
+    "players": 2,
+    "shape": "gamepad",
+    "primary": [
+      64,
+      128,
+      32,
+      16,
+      8,
+      4,
+      256,
+      1,
+      512,
+      2,
+      1024,
+      2048,
+      4096,
+      8192
+    ],
+    "labels": {
+      "8": "Run",
+      "256": "I",
+      "1": "II",
+      "512": "III",
+      "2": "IV",
+      "1024": "V",
+      "2048": "VI",
+      "4096": "Mode 1",
+      "8192": "Mode 2"
+    },
+    "analog": false,
+    "diagram": "pcfx"
+  },
+  "arcade": {
+    "players": 2,
+    "shape": "gamepad",
+    "primary": [
+      64,
+      128,
+      32,
+      16,
+      8,
+      4,
+      1,
+      2,
+      256,
+      512,
+      1024,
+      2048
+    ],
+    "labels": {
+      "4": "Coin",
+      "8": "Start"
+    },
+    "analog": false,
+    "diagram": "arcade"
+  },
   "pce": {
     "players": 2,
     "shape": "gamepad",

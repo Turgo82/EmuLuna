@@ -1,4 +1,374 @@
 {
+  "sgx": {
+    "title": "NEC SuperGrafx TurboPad",
+    "size": [
+      760,
+      380
+    ],
+    "image": "sgx.webp",
+    "controls": [
+      {
+        "action": "button:64",
+        "rect": [
+          123,
+          162,
+          31,
+          25
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:128",
+        "rect": [
+          123,
+          227,
+          31,
+          25
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:32",
+        "rect": [
+          93,
+          192,
+          25,
+          31
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:16",
+        "rect": [
+          158,
+          192,
+          25,
+          31
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:4",
+        "rect": [
+          270,
+          238,
+          68,
+          25
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:8",
+        "rect": [
+          378,
+          238,
+          67,
+          25
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:1",
+        "rect": [
+          502,
+          196,
+          78,
+          78
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:256",
+        "rect": [
+          612,
+          196,
+          78,
+          78
+        ],
+        "ellipse": true
+      }
+    ]
+  },
+  "arcade": {
+    "title": "Six-button arcade stick",
+    "size": [
+      760,
+      389
+    ],
+    "image": "arcade.webp",
+    "controls": [
+      {
+        "action": "button:64",
+        "rect": [
+          187,
+          136,
+          20,
+          20
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:128",
+        "rect": [
+          187,
+          184,
+          20,
+          20
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:32",
+        "rect": [
+          163,
+          160,
+          20,
+          20
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:16",
+        "rect": [
+          211,
+          160,
+          20,
+          20
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:4",
+        "rect": [
+          489,
+          77,
+          32,
+          32
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:8",
+        "rect": [
+          573,
+          77,
+          32,
+          32
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:2",
+        "rect": [
+          424,
+          137,
+          69,
+          69
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:1",
+        "rect": [
+          512,
+          137,
+          69,
+          69
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:2048",
+        "rect": [
+          600,
+          137,
+          69,
+          69
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:1024",
+        "rect": [
+          424,
+          229,
+          69,
+          69
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:512",
+        "rect": [
+          512,
+          229,
+          69,
+          69
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:256",
+        "rect": [
+          600,
+          229,
+          69,
+          69
+        ],
+        "ellipse": true
+      }
+    ]
+  },
+  "pcfx": {
+    "title": "NEC PC-FX gamepad",
+    "size": [
+      760,
+      380
+    ],
+    "image": "pcfx.webp",
+    "controls": [
+      {
+        "action": "button:64",
+        "rect": [
+          129,
+          147,
+          32,
+          26
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:128",
+        "rect": [
+          129,
+          213,
+          32,
+          26
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:32",
+        "rect": [
+          99,
+          177,
+          26,
+          32
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:16",
+        "rect": [
+          165,
+          177,
+          26,
+          32
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:4096",
+        "rect": [
+          352,
+          140,
+          42,
+          18
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:8192",
+        "rect": [
+          352,
+          193,
+          42,
+          18
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:4",
+        "rect": [
+          304,
+          254,
+          57,
+          20
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:8",
+        "rect": [
+          382,
+          254,
+          58,
+          20
+        ],
+        "ellipse": false
+      },
+      {
+        "action": "button:2",
+        "rect": [
+          499,
+          154,
+          53,
+          53
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:1024",
+        "rect": [
+          566,
+          128,
+          53,
+          53
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:2048",
+        "rect": [
+          637,
+          116,
+          53,
+          53
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:512",
+        "rect": [
+          513,
+          219,
+          53,
+          53
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:1",
+        "rect": [
+          581,
+          199,
+          53,
+          53
+        ],
+        "ellipse": true
+      },
+      {
+        "action": "button:256",
+        "rect": [
+          651,
+          188,
+          53,
+          53
+        ],
+        "ellipse": true
+      }
+    ]
+  },
   "gamecube": {
     "title": "GameCube controller",
     "size": [

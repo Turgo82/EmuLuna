@@ -474,11 +474,14 @@ fn prepare(request: Request, stop: &AtomicBool) -> Result<Plan, String> {
         .get("bios_directory")
         .map(PathBuf::from)
         .unwrap_or_else(|| request.root.join("system"));
-    if catalog_id == "dolphin" && !bios_source.join("dolphin-emu/Sys/GC/font_western.bin").is_file() {
-        return Err(
-            "Dolphin system files are missing. Extract Dolphin.zip into the configured System Files folder so it contains dolphin-emu/Sys."
-                .into(),
-        );
+    if catalog_id == "dolphin" {
+        let sys = crate::storage::prepare_dolphin_sys(&bios_source)?;
+        if !sys.join("GC/font_western.bin").is_file() {
+            return Err(format!(
+                "Dolphin system files are missing. Put the contents of the Dolphin Sys folder in {}.",
+                sys.display()
+            ));
+        }
     }
     let bios = work.path().join("system");
     copy_bios(&bios_source, &bios, stop)?;

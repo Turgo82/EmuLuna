@@ -435,11 +435,82 @@ fn fetch(url: &str, path: &Path, max: u64) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     if !status.success() {
         return Err(
-            "The official core download failed. Check your connection and try again.".into(),
+            "The download failed. Check your connection and try again.".into(),
         );
     }
     Ok(())
 }
+
+pub(super) fn download_dolphin_system_files(system_dir: &Path) -> Result<String, String> {
+    const URL: &str = "https://buildbot.libretro.com/assets/system/Dolphin.zip";
+    const SHA256: &str = "7e7103f44d2fc16a444cebb000ff7b14a75adea0a89e2495f2fff9f8fc4e55d9";
+    let work = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let archive = work.path().join("Dolphin.zip");
+    fetch(URL, &archive, 16 * 1024 * 1024)?;
+    if emuluna_state_file::digest_file(&archive)? != SHA256 {
+        return Err("The official Dolphin archive has changed. Use the manual setup instructions in the README.".into());
+    }
+    let output = Command::new("unzip")
+        .arg("-q")
+        .arg(&archive)
+        .arg("-d")
+        .arg(work.path())
+        .output()
+        .map_err(|e| format!("Could not open Dolphin.zip with unzip: {e}"))?;
+    if !output.status.success() {
+        return Err("Could not extract the Dolphin system files.".into());
+    }
+    let source = work.path().join("dolphin-emu");
+    if !source.join("Sys/GC/font_western.bin").is_file() {
+        return Err("Dolphin.zip is missing the GameCube system files.".into());
+    }
+    fs::create_dir_all(system_dir).map_err(|e| e.to_string())?;
+    let destination = system_dir.join("dolphin-emu");
+    install_missing_system_files(&source, &destination)?;
+    Ok(format!(
+        "Dolphin system files are ready in {}.",
+        destination.join("Sys").display()
+    ))
+}
+
+fn install_missing_system_files(source: &Path, destination: &Path) -> Result<(), String> {
+    match fs::create_dir(destination) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists
+            && fs::symlink_metadata(destination).is_ok_and(|entry| entry.is_dir()) => {}
+        Err(e) => return Err(format!("Could not prepare {}: {e}", destination.display())),
+    }
+    for entry in fs::read_dir(source).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        let path = destination.join(entry.file_name());
+        if kind.is_dir() {
+            install_missing_system_files(&entry.path(), &path)?;
+        } else if kind.is_file() {
+            match fs::symlink_metadata(&path) {
+                Ok(existing) if existing.is_file() => continue,
+                Ok(_) => return Err(format!("Expected a regular file at {}.", path.display())),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("Could not check {}: {e}", path.display())),
+            }
+            let mut staged = tempfile::NamedTempFile::new_in(destination)
+                .map_err(|e| e.to_string())?;
+            let mut input = File::open(entry.path()).map_err(|e| e.to_string())?;
+            std::io::copy(&mut input, staged.as_file_mut()).map_err(|e| e.to_string())?;
+            if let Err(error) = staged.persist_noclobber(&path) {
+                if error.error.kind() != std::io::ErrorKind::AlreadyExists
+                    || !fs::symlink_metadata(&path).is_ok_and(|entry| entry.is_file())
+                {
+                    return Err(format!("Could not install {}: {}", path.display(), error.error));
+                }
+            }
+        } else {
+            return Err(format!("Unexpected entry in Dolphin.zip: {}", entry.path().display()));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn download_core(root: &Path, id: &str) -> Result<String, String> {
     if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         return Err("Automatic downloads currently support Linux x86_64. Import a matching native core instead.".into());
@@ -493,6 +564,28 @@ pub(crate) fn download_core(root: &Path, id: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dolphin_install_keeps_existing_files_and_fills_missing_paths() {
+        let library = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        let destination = library.path().join("dolphin-emu");
+        let custom_font = destination.join("Sys/GC/font_western.bin");
+        fs::create_dir_all(custom_font.parent().unwrap()).unwrap();
+        fs::write(&custom_font, b"existing font").unwrap();
+        fs::create_dir_all(source.path().join("Sys/GC")).unwrap();
+        fs::write(source.path().join("Sys/GC/font_western.bin"), b"upstream font").unwrap();
+        fs::write(source.path().join("Sys/GC/dsp_rom.bin"), b"upstream DSP").unwrap();
+
+        for _ in 0..2 {
+            install_missing_system_files(source.path(), &destination).unwrap();
+        }
+
+        assert_eq!(fs::read(custom_font).unwrap(), b"existing font");
+        assert_eq!(
+            fs::read(destination.join("Sys/GC/dsp_rom.bin")).unwrap(),
+            b"upstream DSP"
+        );
+    }
     #[test]
     fn rejects_invalid_cores_without_replacing_the_manifest() {
         let root = tempfile::tempdir().unwrap();

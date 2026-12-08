@@ -439,6 +439,62 @@
       256
     ]
   },
+  "pcfx": {
+    "name": "NEC PC-FX",
+    "extensions": [
+      "ccd",
+      "chd",
+      "cue"
+    ],
+    "default_core": "mednafen_pcfx",
+    "color": "#9caedb",
+    "icon": "pcfx.png",
+    "thumbnail": "NEC_-_PC-FX",
+    "media": "disc",
+    "openvgdb_systems": [
+      "PCFX"
+    ],
+    "input_profile": "nec_six_button",
+    "cover_size": [
+      256,
+      256
+    ]
+  },
+  "sgx": {
+    "name": "NEC SuperGrafx",
+    "extensions": [
+      "sgx",
+      "pce"
+    ],
+    "default_core": "mednafen_supergrafx",
+    "color": "#9caedb",
+    "icon": "sgx.png",
+    "thumbnail": "NEC_-_PC_Engine_SuperGrafx",
+    "media": "cartridge",
+    "openvgdb_systems": [
+      "SuperGrafx"
+    ],
+    "input_profile": "nec_six_button",
+    "cover_size": [
+      256,
+      256
+    ]
+  },
+  "arcade": {
+    "name": "Arcade",
+    "extensions": [
+      "zip"
+    ],
+    "default_core": "mame2003_plus",
+    "color": "#9caedb",
+    "icon": "arcade.png",
+    "thumbnail": "MAME",
+    "media": "arcade",
+    "cover_size": [
+      192,
+      256
+    ]
+  },
   "pce": {
     "name": "TurboGrafx-16",
     "extensions": [
@@ -449,7 +505,7 @@
     "icon": "pce.png",
     "thumbnail": "NEC_-_PC_Engine_-_TurboGrafx_16",
     "media": "cartridge",
-    "openvgdb_systems": ["PCE", "SuperGrafx"],
+    "openvgdb_systems": ["PCE"],
     "cover_size": [
       256,
       256

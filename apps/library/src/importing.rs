@@ -106,7 +106,7 @@ impl Importer {
                                 }
                             });
                     });
-                    ui.label("Choose a console for ambiguous disc images such as CHD or CUE.");
+                    ui.label("Choose a console for ambiguous disc images such as CHD or CUE. Select Arcade for MAME ZIPs.");
                     if ui
                         .add_enabled(
                             !self.busy && root.is_some(),
@@ -263,7 +263,10 @@ impl Importer {
                 // Never import an audio/data track separately when a descriptor references it.
                 let mut tracks = HashSet::new();
                 for file in &files {
-                    if !matches!(ext(file).as_str(), "cue" | "gdi" | "m3u" | "ccd") {
+                    let extension = ext(file);
+                    if !matches!(extension.as_str(), "cue" | "gdi" | "m3u" | "ccd")
+                        && !(system == "arcade" && extension == "zip")
+                    {
                         continue;
                     }
                     if let Ok(rows) = content(file) {
@@ -575,6 +578,19 @@ fn content(path: &Path) -> Result<Vec<(PathBuf, String, u64)>, String> {
         &mut HashSet::new(),
         0,
     )?;
+    if ext(&p) == "zip" {
+        let folder = p.with_extension("");
+        if folder != p && fs::symlink_metadata(&folder).is_ok_and(|m| m.is_dir()) {
+            let mut seen = HashSet::new();
+            let mut visiting = HashSet::new();
+            for entry in fs::read_dir(&folder).map_err(err)? {
+                let entry = entry.map_err(err)?;
+                if entry.file_type().map_err(err)?.is_file() && ext(&entry.path()) == "chd" {
+                    visit(&entry.path(), &folder, &mut rows, &mut seen, &mut visiting, 0)?;
+                }
+            }
+        }
+    }
     if rows.iter().map(|(_, _, n)| n).sum::<u64>() > 32 * 1024 * 1024 * 1024 {
         return Err("Disc set exceeds 32 GiB".into());
     }
@@ -601,6 +617,7 @@ fn detected_system(sample: &[u8]) -> Option<&'static str> {
         (b"SEGADISCSYSTEM".as_slice(), "segacd"),
         (b"SEGA SEGASATURN".as_slice(), "saturn"),
         (b"SEGA SEGAKATANA".as_slice(), "dreamcast"),
+        (b"PC-FX:Hu_CD-ROM".as_slice(), "pcfx"),
         (b"PLAYSTATION".as_slice(), "psx"),
     ] {
         if sample.windows(signature.len()).any(|s| s == signature) {
@@ -648,7 +665,9 @@ fn import_mode(
         }
     }
     let rows = content(source)?;
-    let sample = if extension == "chd" {
+    let sample = if selected == "arcade" {
+        Vec::new()
+    } else if extension == "chd" {
         let helper =
             crate::resources::path("build/cores/emuluna-chd-probe");
         bounded_command(Command::new(helper).arg(source), 16 * 1024 * 1024).map_err(|_| {
@@ -674,7 +693,9 @@ fn import_mode(
     };
     let detected = detected_system(&sample);
     let mut system = if selected.is_empty() {
-        if let Some(id) = detected {
+        if extension == "pce" {
+            "pce"
+        } else if let Some(id) = detected {
             if !choices.contains(&id) {
                 return Err("This disc format is not supported by the detected console".into());
             }
@@ -854,7 +875,8 @@ fn import_mode(
         }
     }
     let name = source.file_name().ok_or("Invalid filename")?;
-    let destination = if rows.len() > 1 {
+    let grouped = rows.len() > 1 || (system == "arcade" && folder.join(name).exists());
+    let destination = if grouped {
         folder.join(format!(
             "{}-{}",
             source.file_stem().unwrap().to_string_lossy(),
@@ -872,13 +894,13 @@ fn import_mode(
     } else {
         destination
     };
-    let managed = if rows.len() > 1 {
+    let managed = if grouped {
         destination.join(name)
     } else {
         destination.clone()
     };
     // Publish without overwriting existing library content. Roll back published files on index failure.
-    if rows.len() > 1 {
+    if grouped {
         fs::create_dir(&destination).map_err(err)?;
         for entry in fs::read_dir(staging.path()).map_err(err)? {
             let entry = entry.map_err(err)?;
@@ -923,7 +945,7 @@ fn import_mode(
         Ok::<_, String>(())
     })();
     if let Err(e) = result {
-        if rows.len() > 1 {
+        if grouped {
             let _ = fs::remove_dir_all(&destination);
         } else {
             let _ = fs::remove_file(&destination);
@@ -1056,6 +1078,12 @@ fn import_selected(root: &Path, path: &Path, system: &str) -> Result<usize, Stri
         .lines()
         .filter(|name| !name.ends_with('/'))
         .collect::<Vec<_>>();
+    if system == "arcade" {
+        if names.is_empty() {
+            return Err("Arcade ZIP contains no ROM files".into());
+        }
+        return import(root, path, system).map(usize::from);
+    }
     if names.iter().any(|name| {
         matches!(
             ext(Path::new(name)).as_str(),
@@ -1072,7 +1100,7 @@ fn import_selected(root: &Path, path: &Path, system: &str) -> Result<usize, Stri
         .filter(|name| recognized(Path::new(name)))
         .collect::<Vec<_>>();
     if names.is_empty() || names.len() > 100 {
-        return Err("ZIP must contain between 1 and 100 cartridge ROMs".into());
+        return Err("ZIP must contain between 1 and 100 cartridge ROMs. For a MAME ROM set, select Arcade and retry.".into());
     }
     let staging = tempfile::tempdir().map_err(err)?;
     let mut total = 0u64;
@@ -1113,6 +1141,48 @@ mod tests {
         let db = Connection::open(dir.path().join("library.sqlite3")).unwrap();
         db.execute_batch("CREATE TABLE games(id TEXT PRIMARY KEY,title TEXT NOT NULL,system TEXT NOT NULL,rom_path TEXT NOT NULL,source TEXT NOT NULL,added REAL,original_filename TEXT);CREATE TABLE game_files(game_id TEXT,path TEXT,sha256 TEXT,size INTEGER,PRIMARY KEY(game_id,path));").unwrap();
         dir
+    }
+    #[test]
+    fn imports_supergrafx_and_pcfx_without_changing_pc_engine_detection() {
+        let root = library();
+        let source = tempfile::tempdir().unwrap();
+        let sgx = source.path().join("SuperGrafx.sgx");
+        let pce = source.path().join("PC Engine.pce");
+        let cue = source.path().join("PC-FX.cue");
+        fs::write(&sgx, b"SuperGrafx cartridge fixture").unwrap();
+        fs::write(&pce, b"PC Engine cartridge fixture").unwrap();
+        fs::write(source.path().join("disc.bin"), b"PC-FX:Hu_CD-ROM").unwrap();
+        fs::write(&cue, "FILE \"disc.bin\" BINARY\n TRACK 01 MODE1/2352\n INDEX 01 00:00:00\n").unwrap();
+        for path in [sgx, pce, cue] {
+            assert!(import(root.path(), &path, "").unwrap());
+        }
+        for system in ["sgx", "pce", "pcfx"] {
+            assert!(root.path().join("consoles").join(system).join("games.json").is_file());
+        }
+    }
+
+    #[test]
+    fn arcade_import_keeps_the_romset_name_zip_bytes_and_chd_layout() {
+        let root = library();
+        let source = tempfile::tempdir().unwrap();
+        let archive = source.path().join("testgame.zip");
+        fs::write(source.path().join("chip.bin"), b"arcade ROM fixture").unwrap();
+        assert!(Command::new("zip")
+            .current_dir(source.path())
+            .args(["-q", "testgame.zip", "chip.bin"])
+            .status()
+            .unwrap()
+            .success());
+        fs::create_dir(source.path().join("testgame")).unwrap();
+        fs::write(source.path().join("testgame/disk.chd"), b"CHD fixture").unwrap();
+        assert_eq!(import_selected(root.path(), &archive, "arcade").unwrap(), 1);
+        assert_eq!(import_selected(root.path(), &archive, "arcade").unwrap(), 0);
+        let db = Connection::open(root.path().join("library.sqlite3")).unwrap();
+        let path: String = db.query_row("SELECT rom_path FROM games", [], |row| row.get(0)).unwrap();
+        let installed = root.path().join(path);
+        assert_eq!(installed.file_name().unwrap(), "testgame.zip");
+        assert_eq!(fs::read(&installed).unwrap(), fs::read(&archive).unwrap());
+        assert_eq!(fs::read(installed.with_extension("").join("disk.chd")).unwrap(), b"CHD fixture");
     }
     #[test]
     fn copies_deduplicates_and_handles_filename_collisions_without_touching_sources() {

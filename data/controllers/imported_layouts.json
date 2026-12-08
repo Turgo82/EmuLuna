@@ -1,4 +1,234 @@
 {
+  "gamecube": {
+    "title": "Nintendo GameCube controller",
+    "size": [
+      760,
+      564
+    ],
+    "image": "gamecube.webp",
+    "controls": [
+      {
+        "action": "button:4096",
+        "rect": [
+          84,
+          13,
+          108,
+          41
+        ],
+        "ellipse": true,
+        "rotation": -23
+      },
+      {
+        "action": "button:8192",
+        "rect": [
+          570,
+          13,
+          105,
+          36
+        ],
+        "ellipse": true,
+        "rotation": 20
+      },
+      {
+        "action": "button:256",
+        "rect": [
+          663,
+          51,
+          27,
+          16
+        ],
+        "ellipse": false,
+        "rotation": 23
+      },
+      {
+        "action": "button:8",
+        "rect": [
+          363,
+          196,
+          34,
+          33
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "button:1",
+        "rect": [
+          574,
+          144,
+          94,
+          94
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "button:2",
+        "rect": [
+          505,
+          204,
+          63,
+          63
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "button:1024",
+        "rect": [
+          678,
+          124,
+          50,
+          86
+        ],
+        "ellipse": true,
+        "rotation": -15
+      },
+      {
+        "action": "button:2048",
+        "rect": [
+          554,
+          81,
+          85,
+          49
+        ],
+        "ellipse": true,
+        "rotation": -16
+      },
+      {
+        "action": "button:64",
+        "rect": [
+          233,
+          310,
+          34,
+          37
+        ],
+        "ellipse": false,
+        "rotation": 0
+      },
+      {
+        "action": "button:128",
+        "rect": [
+          233,
+          383,
+          34,
+          36
+        ],
+        "ellipse": false,
+        "rotation": 0
+      },
+      {
+        "action": "button:32",
+        "rect": [
+          194,
+          347,
+          36,
+          34
+        ],
+        "ellipse": false,
+        "rotation": 0
+      },
+      {
+        "action": "button:16",
+        "rect": [
+          269,
+          347,
+          36,
+          34
+        ],
+        "ellipse": false,
+        "rotation": 0
+      },
+      {
+        "action": "axis:1:-1",
+        "rect": [
+          127,
+          140,
+          30,
+          30
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "axis:1:1",
+        "rect": [
+          127,
+          214,
+          30,
+          30
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "axis:0:-1",
+        "rect": [
+          90,
+          177,
+          30,
+          30
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "axis:0:1",
+        "rect": [
+          164,
+          177,
+          30,
+          30
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "axis:3:-1",
+        "rect": [
+          496,
+          312,
+          30,
+          30
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "axis:3:1",
+        "rect": [
+          496,
+          384,
+          30,
+          30
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "axis:2:-1",
+        "rect": [
+          460,
+          348,
+          30,
+          30
+        ],
+        "ellipse": true,
+        "rotation": 0
+      },
+      {
+        "action": "axis:2:1",
+        "rect": [
+          532,
+          348,
+          30,
+          30
+        ],
+        "ellipse": true,
+        "rotation": 0
+      }
+    ]
+  },
   "nes": {
     "title": "NES controller",
     "size": [

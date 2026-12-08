@@ -17,6 +17,7 @@ Choose a console and its playback core in **Settings → Cores**. Install cores 
 
 | Console | Supported cores |
 | --- | --- |
+| Arcade | MAME 2003-Plus |
 | Atari 2600 | Stella |
 | Atari 5200 | a5200 |
 | Atari 7800 | ProSystem |
@@ -28,6 +29,8 @@ Choose a console and its playback core in **Settings → Cores**. Install cores 
 | Game Boy Color | Gambatte, mGBA, SameBoy |
 | Game Gear | Genesis Plus GX |
 | Intellivision | FreeIntv |
+| NEC PC-FX | Beetle PC-FX |
+| NEC SuperGrafx | Beetle SuperGrafx |
 | Neo Geo Pocket Color | Beetle NeoPop |
 | NeoGeo Pocket | Beetle NeoPop |
 | Nintendo (NES) | FCEUmm, Nestopia |
@@ -54,10 +57,16 @@ Choose a console and its playback core in **Settings → Cores**. Install cores 
 
 See the [core catalog](data/cores.json) for BIOS requirements and core options.
 
+### PC-FX, SuperGrafx, and arcade setup
+
+- **NEC PC-FX** uses Beetle PC-FX. Add `pcfx.rom` through **Settings → System Files** and import a CUE with its tracks, a CCD with its companion files, or a CHD. Select **NEC PC-FX** if automatic detection needs help.
+- **NEC SuperGrafx** uses Beetle SuperGrafx. Import `.sgx` directly or choose **NEC SuperGrafx** when importing a SuperGrafx game with a `.pce` extension.
+- **Arcade** uses MAME 2003-Plus. Select **Arcade** in **Import games** before importing a compatible ROM-set ZIP. Keep its original filename. For a managed library, use full non-merged sets and keep any CHDs in a sibling folder named after the ZIP without its extension, such as `game/disk.chd` beside `game.zip`. For split sets, use the library's option to keep games in their original location and leave the required parent and BIOS ZIPs in the same directory. See the [MAME 2003-Plus ROM-set guide](https://docs.libretro.com/library/mame2003_plus/).
+
 ### Nintendo GameCube setup
 
 1. Select **Nintendo GameCube** and install **Dolphin** in **Settings → Cores**.
-2. Extract the [official Dolphin system-files archive](https://buildbot.libretro.com/assets/system/Dolphin.zip) into the folder shown in **Settings → System Files**. The result should contain `dolphin-emu/Sys`.
+2. In **Settings → System Files**, click **Download Dolphin system files**. EmuLuna installs the official Libretro archive into `dolphin-emu/Sys` and keeps existing files. For manual setup, click **Open folder** and copy the contents of `Sys` from the [official archive](https://buildbot.libretro.com/assets/system/Dolphin.zip) into the prepared folder.
 3. Import a GameCube disc image such as `.iso`, `.gcm`, or `.rvz`. For compressed images with an ambiguous extension, choose **Nintendo GameCube** in the import dialog.
 
 GameCube playback uses OpenGL. See the [Dolphin core documentation](https://docs.libretro.com/library/dolphin/) for system-file details.

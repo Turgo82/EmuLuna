@@ -1,4 +1,23 @@
 {
+  "gamecube": {
+    "artist": "Pineapple Graphics (Snowway22)",
+    "source": "Game Cube Controller Indigo Purple.png",
+    "source_url": "https://forums.launchbox-app.com/files/file/3889-photoreal-controller-vectors-by-pineapple-graphics/",
+    "source_sha256": "4dfa16a9d94c7c086835b87c4b4f4062dc369ca182fcbb182314ea09be3f2c22",
+    "source_size": [
+      2386,
+      1770
+    ],
+    "source_bytes": 1792366,
+    "image_size": [
+      1100,
+      816
+    ],
+    "image_bytes": 462284,
+    "image_sha256": "1639833c0dcd31e57e3d21a13bf3bb90513c48416298f40f4757fa27efeeeeb6",
+    "processing": "Fit within 1100 \u00d7 1100 with Lanczos; lossless WebP; transparency preserved",
+    "local_edit": "Manufacturer wordmark removed from local controller artwork"
+  },
   "nes": {
     "artist": "Pinapple_Graphics",
     "source": "Nintendo NES.png",

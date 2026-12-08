@@ -2,6 +2,16 @@
 
 This file records user-facing changes to EmuLuna releases.
 
+## [0.23.0] - 2026-12-08
+
+- Add NEC PC-FX and SuperGrafx playback through Beetle PC-FX and Beetle SuperGrafx.
+- Add Arcade playback through MAME 2003-Plus, with intact ROM-set ZIP imports and companion CHDs.
+- Add console icons and clickable controller artwork for PC-FX, SuperGrafx, and Arcade. Refresh the GameCube icon and controller artwork.
+- Set up GameCube system files in one click. Download and verify the official Libretro archive in Settings → System Files, and install it while preserving existing files.
+- Stabilize Dolphin audio by synchronizing samples from its emulation thread.
+- Show AppImage download progress using the themed progress bar, with downloaded size, percentage, and a separate verification status.
+- Fix the Advanced settings unlock sound after SDL audio has been initialized.
+
 ## [0.22.0] - 2026-12-07
 
 - Add Nintendo GameCube playback through the Dolphin libretro core, with disc detection, a four-player controller profile, and a system-files check.

@@ -49,11 +49,15 @@ struct Host {
     std::string rom, save, system, core, error;
     std::vector<char> content;
     std::vector<uint32_t> pixels;
+    // Dolphin can submit samples from its emulation thread.
+    std::mutex audio_mutex;
+    bool audio_overflow = false;
     std::vector<int16_t> audio;
     std::vector<int16_t> output;
     struct AudioRateChange { size_t offset; double rate; };
     std::vector<AudioRateChange> audio_rate_changes;
     bool in_frame = false;
+    double audio_start_rate = 48000;
     double resampler_rate = 0;
     std::map<std::string,std::string> options;
     std::atomic<uint16_t> rumble[4][2];
@@ -310,7 +314,8 @@ static bool environment(unsigned command, void *data) {
         const unsigned maximum_width = std::max(info->geometry.base_width, info->geometry.max_width);
         const unsigned maximum_height = std::max(info->geometry.base_height, info->geometry.max_height);
         if (maximum_width > 4096 || maximum_height > 4096) return false;
-        if (active->in_frame && active->rate != info->timing.sample_rate) {
+        std::lock_guard<std::mutex> lock(active->audio_mutex);
+        if ((active->in_frame || !active->audio.empty()) && active->rate != info->timing.sample_rate) {
             // Audio already submitted belongs to the previous driver rate.
             const size_t offset = active->audio.size();
             auto &changes = active->audio_rate_changes;
@@ -387,9 +392,15 @@ static void video(const void *data, unsigned width, unsigned height, size_t pitc
     }
 }
 static size_t audio_batch(const int16_t *samples, size_t frames) {
-    if (active && samples && frames <= 524288 && active->audio.size() + frames * 2 <= 1048576)
-        active->audio.insert(active->audio.end(), samples, samples + frames * 2);
-    else if (active) active->error = "The core produced too much audio in one frame.";
+    if (!active) return 0;
+    std::lock_guard<std::mutex> lock(active->audio_mutex);
+    if (!samples || frames > 524288 || active->audio.size() + frames * 2 > 1048576) {
+        active->audio_overflow = true;
+        return frames;
+    }
+    if (!active->in_frame && active->audio.empty() && active->audio_rate_changes.empty())
+        active->audio_start_rate = active->rate;
+    active->audio.insert(active->audio.end(), samples, samples + frames * 2);
     return frames;
 }
 static void audio_sample(int16_t left, int16_t right) { int16_t samples[2] = {left, right}; audio_batch(samples, 1); }
@@ -656,6 +667,8 @@ void el_reset(void *instance) {
     h->shutdown = false; h->error.clear();
     for (auto &port : h->rumble) for (auto &motor : port) motor.store(0, std::memory_order_relaxed);
     h->reset();
+    std::lock_guard<std::mutex> lock(h->audio_mutex);
+    h->audio_overflow = false;
     h->audio.clear(); h->output.clear(); h->audio_rate_changes.clear();
     reset_audio_resampler(h);
 }
@@ -663,12 +676,19 @@ int el_frame(void *instance, unsigned keys) {
     auto h = static_cast<Host*>(instance);
     if (!h || !h->error.empty()) return -1;
     if (h->shutdown) return -2;
-    h->keys[0] = keys; h->audio.clear(); h->audio_rate_changes.clear();
-    const double initial_rate = h->rate;
+    h->keys[0] = keys;
+    double initial_rate;
+    {
+        std::lock_guard<std::mutex> lock(h->audio_mutex);
+        initial_rate = h->audio_rate_changes.empty() && h->audio.empty()
+            ? h->rate : h->audio_start_rate;
+        h->in_frame = true;
+    }
     // NULL video callbacks retain the previous framebuffer, including its API.
-    h->in_frame = true;
     h->run();
+    std::lock_guard<std::mutex> lock(h->audio_mutex);
     h->in_frame = false;
+    if (h->audio_overflow) h->error = "The core produced too much audio in one frame.";
     if (!h->error.empty()) return -1;
     if (h->shutdown) return -2;
     // Preserve callback chronology even when a core changes rates mid-run.
@@ -681,6 +701,8 @@ int el_frame(void *instance, unsigned keys) {
         rate = change.rate;
     }
     resample_audio(h, begin, h->audio.size(), rate);
+    h->audio.clear();
+    h->audio_rate_changes.clear();
     return h->output.size() / 2;
 }
 const uint32_t *el_pixels(void *h) { return static_cast<Host*>(h)->pixels.data(); }
@@ -728,6 +750,8 @@ int el_load_state(void *instance, const char *path) {
     };
     restore(RETRO_MEMORY_SAVE_RAM, battery);
     restore(RETRO_MEMORY_RTC, rtc);
+    std::lock_guard<std::mutex> lock(h->audio_mutex);
+    h->audio_overflow = false;
     h->audio.clear(); h->output.clear(); h->audio_rate_changes.clear();
     reset_audio_resampler(h); return ok;
 }

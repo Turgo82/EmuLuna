@@ -34,6 +34,43 @@
     "hint": "Arrows: move   X/Z: A/B   S/A: X/Y   Enter: Start   Q/W: L/R   F1: all controls",
     "description": "Move: arrow keys\nA: X    B: Z\nSNES X: S    SNES Y: A\nStart: Enter    Select: Backspace\nL: Q    R: W\n\nController: d-pad / left stick, east=A, south=B, north=X, west=Y, Start, Back and shoulders."
   },
+  "nec_six_button": {
+    "keys": {
+      "Key_X": 256,
+      "Key_Z": 1,
+      "Key_Backspace": 4,
+      "Key_Return": 8,
+      "Key_Enter": 8,
+      "Key_Right": 16,
+      "Key_Left": 32,
+      "Key_Up": 64,
+      "Key_Down": 128,
+      "Key_W": 2,
+      "Key_Q": 512,
+      "Key_S": 1024,
+      "Key_A": 2048,
+      "Key_E": 4096,
+      "Key_R": 8192
+    },
+    "gamepad": {
+      "1": 256,
+      "0": 1,
+      "4": 4,
+      "6": 8,
+      "14": 16,
+      "13": 32,
+      "11": 64,
+      "12": 128,
+      "10": 2,
+      "9": 512,
+      "3": 1024,
+      "2": 2048
+    },
+    "stick_as_dpad": true,
+    "triggers": {},
+    "hint": "Arrows: move   X/Z: I/II   Enter: Run   Backspace: Select   F1: all controls",
+    "description": "Move: arrow keys\nI: X    II: Z\nRun: Enter    Select: Backspace\nSee Controls for additional buttons."
+  },
   "n64": {
     "keys": {
       "Key_X": 2,

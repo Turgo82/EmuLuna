@@ -77,3 +77,16 @@ Mapping references checked against the default cores' primary documentation:
 - https://docs.libretro.com/library/vecx/
 - https://docs.libretro.com/library/beetle_vb/
 - https://docs.libretro.com/library/beetle_cygne/
+
+The indigo GameCube controller uses the updated Pineapple Graphics
+[controller pack](https://forums.launchbox-app.com/files/file/3889-photoreal-controller-vectors-by-pineapple-graphics/).
+Its original file and conversion are recorded in the artwork manifest.
+
+## PC-FX, SuperGrafx, and Arcade
+
+These controller illustrations were generated for EmuLuna and exported as
+transparent lossless WebP. The PC-FX illustration uses [Evan-Amos’s
+public-domain controller photo](https://commons.wikimedia.org/wiki/File:PC-FX-Controller.jpg)
+as a hardware reference. SuperGrafx shows a two-button TurboPad and Arcade
+shows a six-button stick with Coin and Start. Their clickable regions are
+defined in `layouts.json`.

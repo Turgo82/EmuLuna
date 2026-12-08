@@ -1,4 +1,52 @@
 {
+  "mednafen_pcfx": {
+    "name": "Beetle PC-FX",
+    "systems": [
+      "pcfx"
+    ],
+    "extensions": [
+      "ccd",
+      "chd",
+      "cue"
+    ],
+    "firmware": [
+      {
+        "path": "pcfx.rom",
+        "systems": [
+          "pcfx"
+        ],
+        "description": "pcfx.rom (PC-FX BIOS v1.00)",
+        "optional": false,
+        "md5": "08e36edbea28a017f79f8d4f7ff9b6d7",
+        "requirement": "Required"
+      }
+    ],
+    "source": "https://raw.githubusercontent.com/libretro/libretro-core-info/master/mednafen_pcfx_libretro.info"
+  },
+  "mednafen_supergrafx": {
+    "name": "Beetle SuperGrafx",
+    "systems": [
+      "sgx"
+    ],
+    "extensions": [
+      "sgx",
+      "pce"
+    ],
+    "firmware": [],
+    "source": "https://raw.githubusercontent.com/libretro/libretro-core-info/master/mednafen_supergrafx_libretro.info"
+  },
+  "mame2003_plus": {
+    "name": "MAME 2003-Plus",
+    "systems": [
+      "arcade"
+    ],
+    "extensions": [
+      "zip"
+    ],
+    "firmware": [],
+    "source": "https://raw.githubusercontent.com/libretro/libretro-core-info/master/mame2003_plus_libretro.info",
+    "notes": "Use compatible MAME 2003-Plus ROM sets. Keep any required parent archives and BIOS ZIPs alongside the game ZIP."
+  },
   "gambatte": {
     "name": "Gambatte",
     "systems": [
@@ -1080,7 +1128,10 @@
     "notes": "GameCube uses the Dolphin libretro core and OpenGL. Install the official Dolphin Sys folder in system/dolphin-emu/Sys. No GameCube BIOS is needed for normal boot.",
     "source": "https://raw.githubusercontent.com/libretro/libretro-core-info/master/dolphin_libretro.info",
     "hardware_required": true,
-    "hardware_profile": "core"
+    "hardware_profile": "core",
+    "options": {
+      "dolphin_call_back_audio_method": "0"
+    }
   },
   "ppsspp": {
     "name": "PPSSPP",

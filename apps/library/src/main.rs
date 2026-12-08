@@ -225,10 +225,20 @@ struct Loaded {
 impl Loaded {
     fn load(root: &std::path::Path, preferences: &std::path::Path) -> Result<Self, String> {
         Library::load(root).map(|mut library| {
-            let region = preferences::Preferences::load(preferences)
-                .ok()
-                .and_then(|prefs| prefs.get(region::KEY).map(str::to_owned))
-                .or_else(|| library.settings.get(region::KEY).cloned());
+            let prefs = preferences::Preferences::load(preferences).ok();
+            let setting = |key| {
+                prefs
+                    .as_ref()
+                    .and_then(|prefs| prefs.get(key))
+                    .or_else(|| library.settings.get(key).map(String::as_str))
+            };
+            let system_dir = setting("bios_directory")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| library.root.join("system"));
+            if let Err(error) = storage::prepare_dolphin_sys(&system_dir) {
+                eprintln!("{error}");
+            }
+            let region = setting(region::KEY).map(str::to_owned);
             import_services::refresh_display_titles(
                 &mut library,
                 region.as_deref().unwrap_or(region::DEFAULT),

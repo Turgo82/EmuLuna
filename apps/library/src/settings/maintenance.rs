@@ -89,7 +89,9 @@ impl Maintenance {
                                 self.selected = rows.first().map(|row| row.path.clone());
                             }
                             self.firmware = rows;
-                            *message = "System file check complete.".into();
+                            if message.is_empty() {
+                                *message = "System file check complete.".into();
+                            }
                         }
                         Ok(ResultData::Audit(rows)) => {
                             *message =
@@ -189,6 +191,19 @@ impl Maintenance {
             });
         });
         ui.label("System files for the cores you use. Regional BIOS files are alternatives: add the regions you play. Import your own files; originals are kept.");
+        if ui
+            .add_enabled(
+                self.task.is_none(),
+                egui::Button::new("Download Dolphin system files"),
+            )
+            .clicked()
+        {
+            let folder = folder.clone();
+            self.start(ui.ctx(), move || {
+                super::tools::download_dolphin_system_files(&folder).map(ResultData::Message)
+            });
+            *message = "Downloading Dolphin system files from Libretro…".into();
+        }
         let old = (self.firmware_scope.clone(), self.optional, self.all_cores);
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("firmware-scope")
@@ -263,7 +278,7 @@ impl Maintenance {
         }
         if self.task.is_some() {
             ui.spinner();
-            ui.label("Checking system files…");
+            ui.label("Working on system files…");
         }
         let green = VERIFIED_TEXT;
         let widths = [0.21, 0.30, 0.39, 0.10];

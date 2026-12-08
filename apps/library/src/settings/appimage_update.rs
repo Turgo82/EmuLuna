@@ -5,6 +5,7 @@ use std::{
     path::PathBuf,
     process::{Command, Stdio},
     sync::Mutex,
+    time::Duration,
 };
 
 static RESTART_UPDATE: Mutex<Option<PreparedUpdate>> = Mutex::new(None);
@@ -15,13 +16,24 @@ pub(super) struct PreparedUpdate {
     download: tempfile::NamedTempFile,
 }
 
+pub(super) enum Progress {
+    Connecting,
+    Downloading(u64),
+    Verifying,
+}
+
 pub(super) fn current_image() -> Option<PathBuf> {
     let image = fs::canonicalize(std::env::var_os("APPIMAGE")?).ok()?;
     image.is_file().then_some(image)
 }
 
-fn download(url: &str, limit: u64, destination: &fs::File) -> Result<(), String> {
-    let status = Command::new("curl")
+fn download(
+    url: &str,
+    limit: u64,
+    destination: &fs::File,
+    mut report: impl FnMut(u64),
+) -> Result<(), String> {
+    let mut child = Command::new("curl")
         .args([
             "--disable",
             "--fail",
@@ -43,13 +55,30 @@ fn download(url: &str, limit: u64, destination: &fs::File) -> Result<(), String>
         .arg(url)
         .stdin(Stdio::null())
         .stdout(destination.try_clone().map_err(error)?)
-        .status()
+        .spawn()
         .map_err(error)?;
+    let status = loop {
+        let read = (|| {
+            let status = child.try_wait().map_err(error)?;
+            let bytes = destination.metadata().map_err(error)?.len();
+            if bytes > limit {
+                return Err("The update download exceeded its size limit.".into());
+            }
+            report(bytes);
+            Ok(status)
+        })();
+        match read {
+            Ok(Some(status)) => break status,
+            Ok(None) => std::thread::sleep(Duration::from_millis(125)),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        }
+    };
     if !status.success() {
         return Err(format!("Could not download the update ({status})."));
-    }
-    if destination.metadata().map_err(error)?.len() > limit {
-        return Err("The update download exceeded its size limit.".into());
     }
     Ok(())
 }
@@ -58,13 +87,14 @@ pub(super) fn prepare(
     image: PathBuf,
     url: &str,
     checksum_url: &str,
+    mut report: impl FnMut(Progress),
 ) -> Result<PreparedUpdate, String> {
     let metadata = fs::metadata(&image).map_err(error)?;
     let parent = image
         .parent()
         .ok_or("The AppImage folder is unavailable.")?;
     let mut checksum = tempfile::tempfile().map_err(error)?;
-    download(checksum_url, 4096, &checksum)?;
+    download(checksum_url, 4096, &checksum, |_| {})?;
     std::io::Seek::rewind(&mut checksum).map_err(error)?;
     let mut manifest = String::new();
     checksum
@@ -77,7 +107,14 @@ pub(super) fn prepare(
         .filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
         .ok_or("The release checksum is invalid.")?;
     let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(error)?;
-    download(url, 1024 * 1024 * 1024, staged.as_file())?;
+    let mut previous = None;
+    download(url, 1024 * 1024 * 1024, staged.as_file(), |bytes| {
+        if previous != Some(bytes) {
+            report(Progress::Downloading(bytes));
+            previous = Some(bytes);
+        }
+    })?;
+    report(Progress::Verifying);
     if !emuluna_state_file::digest_file(staged.path())?.eq_ignore_ascii_case(expected) {
         return Err("The downloaded AppImage does not match its checksum.".into());
     }
