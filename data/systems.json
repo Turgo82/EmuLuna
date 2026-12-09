@@ -393,6 +393,7 @@
       "tgc"
     ],
     "default_core": "dolphin",
+    "input_profile": "gamecube",
     "color": "#9185d0",
     "icon": "gamecube.png",
     "thumbnail": "Nintendo_-_GameCube",

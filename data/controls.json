@@ -71,6 +71,52 @@
     "hint": "Arrows: move   X/Z: I/II   Enter: Run   Backspace: Select   F1: all controls",
     "description": "Move: arrow keys\nI: X    II: Z\nRun: Enter    Select: Backspace\nSee Controls for additional buttons."
   },
+  "gamecube": {
+    "keys": {
+      "Key_X": 1,
+      "Key_Z": 2,
+      "Key_S": 1024,
+      "Key_A": 2048,
+      "Key_Return": 8,
+      "Key_Enter": 8,
+      "Key_Q": 4096,
+      "Key_E": 8192,
+      "Key_W": 256,
+      "Key_T": 64,
+      "Key_F": 32,
+      "Key_G": 128,
+      "Key_H": 16
+    },
+    "axes": {
+      "Key_Left": [0, -32767],
+      "Key_Right": [0, 32767],
+      "Key_Up": [1, -32767],
+      "Key_Down": [1, 32767],
+      "Key_J": [2, -32767],
+      "Key_L": [2, 32767],
+      "Key_I": [3, -32767],
+      "Key_K": [3, 32767]
+    },
+    "gamepad": {
+      "1": 1,
+      "0": 2,
+      "3": 1024,
+      "2": 2048,
+      "6": 8,
+      "11": 64,
+      "13": 32,
+      "12": 128,
+      "14": 16,
+      "10": 256
+    },
+    "triggers": {
+      "4": 4096,
+      "5": 8192
+    },
+    "stick_as_dpad": false,
+    "hint": "Arrows: control stick   X/Z: A/B   I/J/K/L: C-stick   F1: controls",
+    "description": "Control stick: arrow keys\nA: X    B: Z    X: S    Y: A\nStart: Enter    L/R: Q/E    Z: W\nD-pad: T/F/G/H    C-stick: I/J/K/L\n\nController: left stick = control stick, right stick = C-stick, east = A, south = B, north = X, west = Y, triggers = L/R and right shoulder = Z."
+  },
   "n64": {
     "keys": {
       "Key_X": 2,

@@ -2,6 +2,12 @@
 
 This file records user-facing changes to EmuLuna releases.
 
+## [0.23.1] - 2026-12-08
+
+- Fix an OpenGL playback crash by preserving the core’s graphics bindings between frames.
+- Enable Dolphin’s GPU synchronization by default for Disney’s The Haunted Mansion. Verified that the game starts a New Game from the save-slot screen and reaches the first playable room with CRT Geom enabled.
+- Map the arrow keys to the GameCube control stick by default. Use I/J/K/L for the C-stick and T/F/G/H for the D-pad.
+
 ## [0.23.0] - 2026-12-08
 
 - Add NEC PC-FX and SuperGrafx playback through Beetle PC-FX and Beetle SuperGrafx.

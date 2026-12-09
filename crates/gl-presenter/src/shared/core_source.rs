@@ -12,9 +12,7 @@ pub(super) struct CoreSource<'a> {
     bottom_left: bool,
     diagnostics: u64,
 }
-/// Only the worker's upload/blit bindings are touched. Leave unrelated core
-/// texture units alone; every transport operation explicitly uses unit zero.
-/// Mirrors the libretro handoff rule: no frontend-owned objects stay bound.
+/// Clear bindings after allocating frontend resources, before the core starts.
 pub(super) unsafe fn finish_transport(gl: &glow::Context) {
     gl.active_texture(glow::TEXTURE0);
     gl.bind_texture(glow::TEXTURE_2D, None);
@@ -180,18 +178,12 @@ impl<'a> CoreSource<'a> {
         frontend_errors(self.target.gl, "core call setup")
     }
     fn finish_core_call(&mut self, phase: &str) -> Result<(), String> {
-        let diagnostics = core_diagnostics(
+        core_diagnostics(
             self.target.gl,
             &mut self.diagnostics,
             phase,
             self.frame.sequence,
-        );
-        unsafe {
-            finish_transport(self.target.gl);
-        }
-        let cleanup = frontend_errors(self.target.gl, "core call cleanup");
-        diagnostics?;
-        cleanup
+        )
     }
     pub fn save_state(
         &mut self,
@@ -329,7 +321,17 @@ impl<'a> CoreSource<'a> {
             return Err("Core output exceeded its negotiated framebuffer size".into());
         }
         unsafe {
+            // Dolphin caches its draw bindings across retro_run calls. The
+            // transport must leave the worker context as the core left it.
+            let active_texture = gl.get_parameter_i32(glow::ACTIVE_TEXTURE) as u32;
+            let unpack_buffer = gl.get_parameter_buffer(glow::PIXEL_UNPACK_BUFFER_BINDING);
+            let unpack_alignment = gl.get_parameter_i32(glow::UNPACK_ALIGNMENT);
+            let unpack_row_length = gl.get_parameter_i32(glow::UNPACK_ROW_LENGTH);
+            let read_framebuffer = gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING);
+            let draw_framebuffer = gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING);
+            let scissor_enabled = gl.is_enabled(glow::SCISSOR_TEST);
             gl.active_texture(glow::TEXTURE0);
+            let texture = gl.get_parameter_texture(glow::TEXTURE_BINDING_2D);
             gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
             gl.bind_texture(glow::TEXTURE_2D, Some(slot.texture));
             if slot.dimensions != (frame.width, frame.height) {
@@ -391,7 +393,16 @@ impl<'a> CoreSource<'a> {
                     glow::PixelUnpackData::Slice(Some(&frame.pixels)),
                 );
             }
-            finish_transport(gl);
+            gl.bind_texture(glow::TEXTURE_2D, texture);
+            gl.active_texture(active_texture);
+            gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, unpack_buffer);
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, unpack_alignment);
+            gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, unpack_row_length);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, read_framebuffer);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, draw_framebuffer);
+            if scissor_enabled {
+                gl.enable(glow::SCISSOR_TEST);
+            }
             let error = gl.get_error();
             if error != glow::NO_ERROR {
                 return Err(format!("Core GPU snapshot failed: {error:#x}"));

@@ -12,6 +12,9 @@ static retro_hw_render_callback graphics;
 static void (*bind_framebuffer)(unsigned,unsigned);
 static void (*clear_color)(float,float,float,float);
 static void (*clear)(unsigned);
+#ifdef RUST_FIXTURE_CHECK_GL_STATE
+static unsigned vertex_array;
+#endif
 static void lifecycle_probe() {
 #ifdef RUST_FIXTURE_GL_LIFECYCLE_PROBE
     auto bind_texture = reinterpret_cast<void (*)(unsigned,unsigned)>(graphics.get_proc_address("glBindTexture"));
@@ -30,6 +33,11 @@ static void context_destroy() {
     if (!context_active) std::abort();
     auto is_framebuffer = reinterpret_cast<unsigned char (*)(unsigned)>(graphics.get_proc_address("glIsFramebuffer"));
     if (!is_framebuffer(static_cast<unsigned>(graphics.get_current_framebuffer()))) std::abort();
+#ifdef RUST_FIXTURE_CHECK_GL_STATE
+    auto delete_vertex_arrays = reinterpret_cast<void (*)(int,const unsigned*)>(graphics.get_proc_address("glDeleteVertexArrays"));
+    delete_vertex_arrays(1, &vertex_array);
+    vertex_array = 0;
+#endif
     context_active = false;
 }
 extern "C" {
@@ -82,6 +90,16 @@ void retro_run() {
     if (value != 0) std::abort();
     get_integer(0x88EF, &value); // GL_PIXEL_UNPACK_BUFFER_BINDING
     if (value != 0) std::abort();
+    // Cores can keep a VAO bound across frames, including video duplicates
+    // and frames sent as CPU pixels.
+    if (!vertex_array) {
+        auto gen_vertex_arrays = reinterpret_cast<void (*)(int,unsigned*)>(graphics.get_proc_address("glGenVertexArrays"));
+        auto bind_vertex_array = reinterpret_cast<void (*)(unsigned)>(graphics.get_proc_address("glBindVertexArray"));
+        gen_vertex_arrays(1, &vertex_array);
+        bind_vertex_array(vertex_array);
+    }
+    get_integer(0x85B5, &value); // GL_VERTEX_ARRAY_BINDING
+    if (static_cast<unsigned>(value) != vertex_array) std::abort();
 #endif
 #ifdef RUST_FIXTURE_GL_DIAGNOSTIC
     if (frame == 0) {

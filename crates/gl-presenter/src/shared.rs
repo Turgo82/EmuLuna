@@ -414,17 +414,6 @@ impl Presenter {
                         });
                     }
                 }
-                let mut source = core_paths
-                    .as_ref()
-                    .map(|paths| CoreSource::new(&gl, paths, &launch_options))
-                    .transpose()?;
-                if let (Some(source),Some(state))=(source.as_mut(),initial_state) {
-                    if Some(state.identity())!=state_identity.as_ref(){return Err("Prepared state identity does not match this session".into());}
-                    source.load_prepared_state(&state)?;eprintln!("Native automatic state restored");
-                }
-                // Local ownership drops audio/EOS before core battery IO, also
-                // when a frame operation returns early with an error.
-                let mut audio_output=audio_output;
                 let mut slots = Vec::with_capacity(SLOT_COUNT);
                 unsafe {
                     gl.active_texture(glow::TEXTURE0);
@@ -467,6 +456,17 @@ impl Presenter {
                     let error=gl.get_error();
                     if error!=glow::NO_ERROR{return Err(format!("Shared GPU allocation failed: {error:#x}"));}
                 }
+                let mut source = core_paths
+                    .as_ref()
+                    .map(|paths| CoreSource::new(&gl, paths, &launch_options))
+                    .transpose()?;
+                if let (Some(source),Some(state))=(source.as_mut(),initial_state) {
+                    if Some(state.identity())!=state_identity.as_ref(){return Err("Prepared state identity does not match this session".into());}
+                    source.load_prepared_state(&state)?;eprintln!("Native automatic state restored");
+                }
+                // Local ownership drops audio/EOS before core battery IO, also
+                // when a frame operation returns early with an error.
+                let mut audio_output=audio_output;
                 names_tx
                     .send(slots.iter().map(|s| s.texture).collect::<Vec<_>>())
                     .map_err(|e| e.to_string())?;

@@ -446,6 +446,15 @@ fn prepare(request: Request, stop: &AtomicBool) -> Result<Plan, String> {
             .entry("parallel-n64-cpucore".into())
             .or_insert_with(|| "cached_interpreter".into());
     }
+    if catalog_id == "dolphin"
+        && request.game.system == "gamecube"
+        && is_haunted_mansion(&request.game.rom)
+    {
+        // Dolphin can stall in the opening sequence without GPU synchronization.
+        options
+            .entry("dolphin_sync_gpu".into())
+            .or_insert_with(|| "enabled".into());
+    }
     let system = &request.game.system;
     let profiles = (0..emuluna_native_input::player_count(system))
         .map(|player| {
@@ -717,6 +726,25 @@ fn prepare(request: Request, stop: &AtomicBool) -> Result<Plan, String> {
     command.stdin(Stdio::null()).current_dir(work.path());
     Ok(Plan { work, command })
 }
+fn is_haunted_mansion(path: &Path) -> bool {
+    let mut header = [0_u8; 120];
+    if File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .is_err()
+    {
+        return false;
+    }
+    let disc = if header.starts_with(b"RVZ\x01") || header.starts_with(b"WIA\x01") {
+        // RVZ/WIA stores the original disc header uncompressed at offset 0x58.
+        &header[0x58..]
+    } else {
+        &header[..]
+    };
+    disc.starts_with(b"GHY")
+        && &disc[4..6] == b"6S"
+        && disc[0x1c..0x20] == [0xc2, 0x33, 0x9f, 0x3d]
+}
+
 fn is_1080(path: &Path, title: &str) -> bool {
     let mut header = [0_u8; 64];
     if File::open(path)
@@ -817,6 +845,26 @@ fn saved_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn recognizes_haunted_mansion_in_raw_and_rvz_disc_headers() {
+        let temp = tempfile::tempdir().unwrap();
+        let disc = temp.path().join("renamed-disc");
+        let mut header = [0_u8; 120];
+        header[..6].copy_from_slice(b"GHYE6S");
+        header[0x1c..0x20].copy_from_slice(&[0xc2, 0x33, 0x9f, 0x3d]);
+        fs::write(&disc, header).unwrap();
+        assert!(is_haunted_mansion(&disc));
+
+        header.copy_within(..32, 0x58);
+        header[..4].copy_from_slice(b"RVZ\x01");
+        fs::write(&disc, header).unwrap();
+        assert!(is_haunted_mansion(&disc));
+
+        header[0x58] = b'X';
+        fs::write(&disc, header).unwrap();
+        assert!(!is_haunted_mansion(&disc));
+    }
+
     #[test]
     fn controls_request_is_forwarded_to_the_library() {
         let mut launcher = Launcher::new(egui::Context::default());
