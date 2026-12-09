@@ -167,7 +167,11 @@ impl<'a> CoreSource<'a> {
     fn prepare_core_call(&self) -> Result<(), String> {
         unsafe {
             let gl = self.target.gl;
-            gl.bind_framebuffer(glow::FRAMEBUFFER, self.target.framebuffer);
+            // Some cores leave an internal framebuffer bound for the next
+            // frame. Supply the frontend target when they have no draw target.
+            if gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING).is_none() {
+                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, self.target.framebuffer);
+            }
             if gl
                 .get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING)
                 .is_none()

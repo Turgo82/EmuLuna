@@ -2,6 +2,11 @@
 
 This file records user-facing changes to EmuLuna releases.
 
+## [0.23.2] - 2026-12-08
+
+- Fix the missing sky and clouds in Mario Kart: Double Dash!! by preserving Dolphin’s active draw framebuffer between frames. Verified on Luigi Circuit with CRT Geom enabled.
+- Includes the Haunted Mansion startup fix and GameCube keyboard controls from 0.23.1.
+
 ## [0.23.1] - 2026-12-08
 
 - Fix an OpenGL playback crash by preserving the core’s graphics bindings between frames.

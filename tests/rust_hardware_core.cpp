@@ -14,6 +14,7 @@ static void (*clear_color)(float,float,float,float);
 static void (*clear)(unsigned);
 #ifdef RUST_FIXTURE_CHECK_GL_STATE
 static unsigned vertex_array;
+static unsigned draw_framebuffer;
 #endif
 static void lifecycle_probe() {
 #ifdef RUST_FIXTURE_GL_LIFECYCLE_PROBE
@@ -37,6 +38,9 @@ static void context_destroy() {
     auto delete_vertex_arrays = reinterpret_cast<void (*)(int,const unsigned*)>(graphics.get_proc_address("glDeleteVertexArrays"));
     delete_vertex_arrays(1, &vertex_array);
     vertex_array = 0;
+    auto delete_framebuffers = reinterpret_cast<void (*)(int,const unsigned*)>(graphics.get_proc_address("glDeleteFramebuffers"));
+    delete_framebuffers(1, &draw_framebuffer);
+    draw_framebuffer = 0;
 #endif
     context_active = false;
 }
@@ -90,13 +94,18 @@ void retro_run() {
     if (value != 0) std::abort();
     get_integer(0x88EF, &value); // GL_PIXEL_UNPACK_BUFFER_BINDING
     if (value != 0) std::abort();
-    // Cores can keep a VAO bound across frames, including video duplicates
-    // and frames sent as CPU pixels.
+    // Keep a core-owned VAO and draw framebuffer across frames, including
+    // duplicates and frames delivered as CPU pixels.
     if (!vertex_array) {
         auto gen_vertex_arrays = reinterpret_cast<void (*)(int,unsigned*)>(graphics.get_proc_address("glGenVertexArrays"));
         auto bind_vertex_array = reinterpret_cast<void (*)(unsigned)>(graphics.get_proc_address("glBindVertexArray"));
         gen_vertex_arrays(1, &vertex_array);
         bind_vertex_array(vertex_array);
+        auto gen_framebuffers = reinterpret_cast<void (*)(int,unsigned*)>(graphics.get_proc_address("glGenFramebuffers"));
+        gen_framebuffers(1, &draw_framebuffer);
+    } else {
+        get_integer(0x8CA6, &value); // GL_DRAW_FRAMEBUFFER_BINDING
+        if (static_cast<unsigned>(value) != draw_framebuffer) std::abort();
     }
     get_integer(0x85B5, &value); // GL_VERTEX_ARRAY_BINDING
     if (static_cast<unsigned>(value) != vertex_array) std::abort();
@@ -122,6 +131,9 @@ void retro_run() {
         for (auto &pixel : pixels) pixel = 0x00112233;
         video(pixels,4,4,16);
     }
+#ifdef RUST_FIXTURE_CHECK_GL_STATE
+    bind_framebuffer(0x8CA9, draw_framebuffer); // GL_DRAW_FRAMEBUFFER
+#endif
     // Frame 2 intentionally makes no video callback.
 #ifdef RUST_FIXTURE_AUDIO_BURST
     audio_batch(silence,frame == 0 ? 19026 : 800);
